@@ -18,6 +18,7 @@ import subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPS = 5
+ATTEMPTS = 3
 CLOUD_RTT_MS = 22.0
 TAIL_RTT_MS = 60.0
 OBSTACLE_Y = -122.393723  # the static obstacle (open_loop_braking_scenario.py), along the ego's road
@@ -126,8 +127,13 @@ def run_one(args, cls, cell, config, module, sets, orin, rep):
     env = dict(os.environ, CLASPR_PRIO="3")
     if not orin:
         env.pop("ORIN_SSH", None)
-    done = subprocess.run(cmd, env=env, cwd=args.claspr, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    run_id = re.findall(r"\[orch\] run (\S+) ok", done.stdout)
+    for _ in range(ATTEMPTS):   # a run whose scenario container is killed is repeated
+        done = subprocess.run(cmd, env=env, cwd=args.claspr, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        run_id = re.findall(r"\[orch\] run (\S+) ok", done.stdout)
+        if run_id:
+            break
+        with open(os.path.join(args.out, "logs", "failed_runs.log"), "a") as fh:
+            fh.write("== {} rep {}\n{}\n".format(cell, rep, done.stdout[-1500:]))
     if not run_id:
         return None
     run = glob.glob("outputs/*/*/{}".format(run_id[-1]))[0]

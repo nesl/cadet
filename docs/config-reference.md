@@ -128,7 +128,7 @@ A complete CADET experiment configuration.
 | field | type | default | notes |
 |---|---|---|---|
 | `experiment` | Experiment | — (required) |  |
-| `source` | CarlaSource | ReplaySource | SyntheticSource | LiveSource | DatasetSource | — (required) |  |
+| `source` | CarlaSource | CarlaAirSource | ReplaySource | SyntheticSource | LiveSource | DatasetSource | — (required) |  |
 | `models` | Models | (defaults) |  |
 | `nodes` | list[Node] | — (required) |  |
 | `channels` | list[Channel] | `[]` |  |
@@ -278,6 +278,63 @@ Where the ScenarioRunner tree is, and which tree it must be.
 | `source_digest` | str (optional) | `None` |  |
 | `commit` | str (optional) | `None` |  |
 | `image` | str (optional) | `None` |  |
+
+### `CarlaAirSource`
+
+Input from a drone camera in a running CARLA-Air simulator.
+
+| field | type | default | notes |
+|---|---|---|---|
+| `kind` | one of {'carla_air'} | `carla_air` |  |
+| `carla_air` | CarlaAirSettings | (defaults) |  |
+| `camera` | DroneCamera | (defaults) |  |
+| `fps` | float | `2.0` |  |
+| `limit` | int (optional) | `None` |  |
+| `start` | DroneStart (optional) | `None` |  |
+| `record_dir` | str (optional) | `None` |  |
+| `replay_dir` | str (optional) | `None` |  |
+| `lockstep` | bool | `False` |  |
+| `map` | str (optional) | `None` |  |
+
+### `CarlaAirSettings`
+
+How a run reaches a running CARLA-Air simulator.
+
+| field | type | default | notes |
+|---|---|---|---|
+| `host` | str | `127.0.0.1` |  |
+| `port` | int | `2000` |  |
+| `timeout` | int | `10` |  |
+| `connect_world` | bool | `True` |  |
+| `airsim_host` | str | `127.0.0.1` |  |
+| `airsim_port` | int | `41451` |  |
+| `airsim_timeout` | float | `60.0` |  |
+| `vehicle_name` | str | `` |  |
+| `vehicles` | map[str -> str] | `{}` |  |
+
+### `DroneCamera`
+
+Which AirSim camera a CARLA-Air source reads and how it is pointed.
+
+| field | type | default | notes |
+|---|---|---|---|
+| `name` | str | `0` |  |
+| `width` | int | `1280` |  |
+| `height` | int | `960` |  |
+| `fov` | float | `90.0` |  |
+| `pitch_deg` | float (optional) | `None` |  |
+
+### `DroneStart`
+
+Where a CARLA-Air run puts the drone before its first frame.
+
+| field | type | default | notes |
+|---|---|---|---|
+| `x` | float | `0.0` |  |
+| `y` | float | `0.0` |  |
+| `z` | float | `-30.0` |  |
+| `yaw_deg` | float | `0.0` |  |
+| `settle_s` | float | `2.0` |  |
 
 ### `ReplaySource`
 

@@ -319,6 +319,117 @@ class CarlaSource(_Strict):
     weather: Optional[WeatherName] = None
 
 
+class CarlaAirSettings(_Strict):
+    """How a run reaches a running CARLA-Air simulator.
+
+    CARLA-Air is one Unreal process serving two APIs: CARLA's world API (the
+    map, ground actors, weather) on ``port`` and AirSim's multirotor API (the
+    drone, its cameras and its flight) on ``airsim_port``. Frames come from
+    AirSim; the CARLA connection is optional and only reads the world.
+
+    No launch settings: the simulator is started outside CADET (CARLA-Air ships
+    its own start script), so this is always an attach.
+    """
+
+    host: str = "127.0.0.1"
+    port: int = 2000
+    timeout: int = 10
+    # False skips the CARLA world connection entirely, for an AirSim-only
+    # client or one whose interpreter cannot load the CARLA client library.
+    connect_world: bool = True
+    airsim_host: str = "127.0.0.1"
+    airsim_port: int = 41451
+    # Seconds the AirSim RPC client waits on a call before giving up.
+    airsim_timeout: float = 60.0
+    vehicle_name: str = ""  # AirSim's default vehicle is the empty name
+    # Per client node, which AirSim vehicle it reads, for runs with several
+    # drones (one client node each). A node not named here uses vehicle_name.
+    vehicles: Dict[str, str] = Field(default_factory=dict)
+
+
+class DroneCamera(_Strict):
+    """Which AirSim camera a CARLA-Air source reads and how it is pointed.
+
+    ``width``/``height``/``fov`` are what the simulator's settings.json gives
+    the camera; CADET does not change them, it checks them against the first
+    frame and warns on a mismatch. ``pitch_deg`` is applied with
+    ``simSetCameraPose`` when set and left alone when None. In CARLA-Air the
+    sign is the reverse of what AirSim's docs suggest: -90 has been observed to
+    point at the sky, so check the first frame before trusting a value.
+    """
+
+    name: str = "0"
+    width: int = 1280
+    height: int = 960
+    fov: float = 90.0
+    pitch_deg: Optional[float] = None
+
+
+class DroneStart(_Strict):
+    """Where a CARLA-Air run puts the drone before its first frame.
+
+    AirSim NED metres (``z`` negative is up) and a yaw in degrees. With this
+    set, the source takes API control, teleports the drone here, holds it in a
+    hover and waits ``settle_s`` before the first frame, so every run starts
+    from the same place whatever the simulator was doing. Without it the drone
+    is left wherever it is.
+    """
+
+    x: float = 0.0
+    y: float = 0.0
+    z: float = -30.0
+    yaw_deg: float = 0.0
+    settle_s: float = 2.0
+
+
+class CarlaAirSource(_Strict):
+    """Input from a drone camera in a running CARLA-Air simulator.
+
+    Frames are pulled from AirSim with ``simGetImages`` at ``fps`` and carry
+    the drone's pose in their metadata. The source moves the drone only to put
+    it at ``start`` (when set); beyond that an app flies it through the handle
+    the source exposes.
+    """
+
+    kind: Literal["carla_air"] = "carla_air"
+    carla_air: CarlaAirSettings = Field(default_factory=CarlaAirSettings)
+    camera: DroneCamera = Field(default_factory=DroneCamera)
+    fps: float = 2.0  # pull rate; 0 = as fast as AirSim answers
+    limit: Optional[int] = None  # cap on frames emitted (None = until the run stops)
+    # Teleport-and-hover before the first frame (see DroneStart). None leaves
+    # the drone where the simulator has it.
+    start: Optional[DroneStart] = None
+    # Directory to save every frame to (NNNNNN.png) with its metadata, one JSON
+    # line per frame in frames.jsonl, so a flight rendered once can be replayed
+    # (the folder is a valid `replay` source). None records nothing.
+    record_dir: Optional[str] = None
+    # Read a folder written by record_dir instead of a simulator: the same
+    # frames with the same poses, no AirSim and no CARLA. This is render once,
+    # replay many: one recorded flight, swept over link and model settings.
+    # The flight helpers are refused in this mode, since nothing can fly.
+    replay_dir: Optional[str] = None
+    # Repeatable runs: pause the simulator and advance it 1/fps of simulated
+    # time per frame (AirSim simContinueForTime), so the drone moves the same
+    # distance between frames whatever the client and the link are doing.
+    # Needs fps > 0. False leaves the simulator free-running.
+    lockstep: bool = False
+
+    @model_validator(mode="after")
+    def _modes_agree(self):
+        """Refuse settings that cannot hold together."""
+        if self.lockstep and not self.fps > 0:
+            raise ValueError("source.lockstep needs source.fps > 0 (the sim step is 1/fps)")
+        if self.replay_dir and (self.lockstep or self.record_dir or self.start):
+            raise ValueError(
+                "source.replay_dir reads a recording; lockstep, record_dir and start "
+                "need a live simulator and cannot be combined with it"
+            )
+        return self
+    # Expected map name (e.g. "Town10HD"); checked against the CARLA world when
+    # connect_world is on, and refused on a mismatch. None skips the check.
+    map: Optional[str] = None
+
+
 class ReplaySource(_Strict):
     """Deterministic replay from a folder of images or a video file."""
 
@@ -402,7 +513,9 @@ class DatasetSource(_Strict):
 
 
 Source = Annotated[
-    Union[CarlaSource, ReplaySource, SyntheticSource, LiveSource, DatasetSource],
+    Union[
+        CarlaSource, CarlaAirSource, ReplaySource, SyntheticSource, LiveSource, DatasetSource
+    ],
     Field(discriminator="kind"),
 ]
 

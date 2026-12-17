@@ -61,7 +61,28 @@ IMPLEMENTED = {
     # built-in generated sample set needs no file and no download, which is what
     # the dataset-VLM example's stub config and unit tests run on; a manifest
     # path reads public data the example fetches without committing it.
-    "source.kind": {"carla", "replay", "synthetic", "live", "dataset"},
+    #
+    # `carla_air` reads a drone camera from a running CARLA-Air simulator
+    # (CARLA 0.9.16 with AirSim 1.8.1) over AirSim (cadet.sources.carla_air).
+    # Verified by examples/aerial_search/smoke.yaml against a live simulator on
+    # map Town10HD: 20 frames of 1280x960 from camera "0" at 2 fps, JPEG on the
+    # wire, over a constant 50 ms `delay` link each way, every frame answered,
+    # p50 round trip 116.6 ms (p99 219.1 ms, the first frame), status `ok`.
+    # Each row carried the drone pose and the camera pose stamped on the image,
+    # and the two agreed to within a metre. The client ran the CARLA-Air conda
+    # env (Python 3.10) inside an Ubuntu 22.04 container on the host network,
+    # with the CARLA world connection on.
+    #
+    # Also run live, each `ok`: `start` (teleported to 40 m and hovering; height
+    # held to a millimetre and position within 2 m over 20 frames, where without
+    # it the drone was kilometres away and drifting at 10 m/s); `lockstep` with
+    # `record_dir` (examples/aerial_search/record.yaml: 20 frames and the index
+    # written); `replay_dir` over that recording with no simulator call, twice:
+    # detector on the ground (first payload 276 KB) and on the drone (86 bytes,
+    # round trip 100.5 ms, i.e. the link alone). Not yet run against a live
+    # simulator: `connect_world: false`, several drones, and a netem or
+    # netwaggle link.
+    "source.kind": {"carla", "carla_air", "replay", "synthetic", "live", "dataset"},
     "source.sync_mode": {True},  # async (free-running) execution not implemented
     # local runs a role as a host process; docker runs it in a per-node
     # container on a per-run network, verified by the lifecycle matrix (both

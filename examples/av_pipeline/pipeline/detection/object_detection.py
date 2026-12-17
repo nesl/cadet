@@ -15,11 +15,9 @@ from examples.av_pipeline.pipeline.objects.objects import BoundingBox2D, Obstacl
 from examples.av_pipeline.pipeline.objects.messages import ObstaclesMessage
 
 from examples.av_pipeline.utils.detection_utils import OBSTACLE_LABELS
-from examples.av_pipeline.utils.detection_utils import load_coco_labels, load_coco_bbox_colors
 
 obstacle_detection_gpu_index = params.obstacle_detection_gpu_index
 obstacle_detection_model_paths = params.obstacle_detection_model_paths
-path_coco_labels = params.path_coco_labels
 obstacle_detection_min_score_threshold = params.obstacle_detection_min_score_threshold
 
 class ObjectDetector:
@@ -43,20 +41,18 @@ class ObjectDetector:
         # Load the model from the saved_model format file.
         #self._tf_model = tf.saved_model.load(obstacle_detection_model_paths)
 
-        self._coco_labels = load_coco_labels(path_coco_labels)
-        self._bbox_colors = load_coco_bbox_colors(self._coco_labels)
-
         # Serve some junk image to load up the model.
         #self._run_tf_model(np.zeros((108, 192, 3), dtype='uint8'))
 
         if params.detector_type == 'yolo':
-            torch.cuda.set_device(0)
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
             print(device)
             from ultralytics import YOLO
-            self._model = YOLO('yolov8x.pt', task='detect')
+            self._model = YOLO(params.detector_weights, task='detect')
+            blank = np.zeros((params.camera_image_height, params.camera_image_width, 3), dtype=np.uint8)
             for i in range(10):
-                self._model.predict('traffic-jam-getty.jpg', device=0)
+                self._model.predict(blank, device=params.detector_device, verbose=False,
+                                    imgsz=[params.camera_image_height, params.camera_image_width])
 
         # Unique bounding box id. Incremented for each bounding box.
         self._unique_id = 0
@@ -86,7 +82,8 @@ class ObjectDetector:
             source=frame[:,:,::-1],
             conf=0.1, #obstacle_detection_min_score_threshold,
             imgsz=[params.camera_image_height, params.camera_image_width],
-            device=0,
+            device=params.detector_device,
+            verbose=False,
             classes=[1,2,3,5,6,7])
 
         obstacles = []
@@ -97,8 +94,8 @@ class ObjectDetector:
             boxes = result.boxes  # Boxes object for bounding box outputs
             label = ''
             index = 0
-            if result.probs != None:
-                index = probs.top1
+            if result.probs is not None:
+                index = result.probs.top1
                 label = boxes.cls[index]
             else:
                 for cls in boxes.cls:

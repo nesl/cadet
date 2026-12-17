@@ -12,8 +12,8 @@ import os
 #   CADET_OUTPUT_DIR  -> run outputs, logs, metrics     (default: <repo>/outputs)
 #   CADET_COCO_LABELS -> COCO class-label file          (default: <deps>/models/coco.names)
 # ---------------------------------------------------------------------------
-_PKG_DIR = os.path.dirname(os.path.abspath(__file__))   # .../cadet/cadet
-_REPO_ROOT = os.path.dirname(_PKG_DIR)                   # .../cadet
+_PKG_DIR = os.path.dirname(os.path.abspath(__file__))   # <repo>/examples/av_pipeline
+_REPO_ROOT = os.path.dirname(os.path.dirname(_PKG_DIR))  # <repo>
 DEPS_DIR = os.environ.get('CADET_DEPS_DIR', os.path.join(_REPO_ROOT, 'dependencies'))
 OUTPUT_DIR = os.environ.get('CADET_OUTPUT_DIR', os.path.join(_REPO_ROOT, 'outputs'))
 
@@ -118,3 +118,37 @@ path_coco_labels = os.environ.get('CADET_COCO_LABELS', os.path.join(DEPS_DIR, 'm
 obstacle_detection_min_score_threshold = 0.5
 
 timestamp_log_file = os.path.join(OUTPUT_DIR, 'timestamp_log.txt')
+
+# Detector weights and device (the Ch3 pipeline fixed both).
+detector_weights = 'yolov8x.pt'
+detector_device = 0
+
+# Constant-time-headway gap law. Off, the controller is the Ch3 one; on, both
+# controllers follow a reference speed v_ref = v_lead + gap_kg * (gap - desired),
+# with desired = gap_d0 + gap_h * v_ego, and the planner's stop-for-vehicles
+# speed factor still applies.
+gap_law = False
+gap_d0 = 15.0        # m, target gap at standstill
+gap_h = 1.5          # s
+gap_kg = 0.6         # (m/s) per m of gap error
+gap_vcap = 15.0      # m/s, reference speed cap
+gap_pid_kp = 0.06    # throttle per km/h of speed error
+gap_pid_ki = 0.01
+ego_half_length = 2.45  # m, subtracted from the perceived distance to give the bumper gap
+# Leader lost: 'coast' keeps the last estimated leader speed for gap_coast_s and
+# then ramps the reference down at gap_coast_decel; 'ch3_stop' holds the last
+# plan for gap_hold_s and then brakes.
+gap_fallback = 'coast'
+gap_hold_s = 1.0     # s
+gap_coast_s = 2.0    # s
+gap_coast_decel = 1.5  # m/s^2
+# Integral on the gap error, with anti-windup.
+gap_integral = False
+gap_ki = 0.05        # (m/s) per m*s of gap error
+gap_int_clamp = 1.5  # m/s
+gap_int_lo = -3.0    # m: integrate only while the gap error is within [lo, hi]
+gap_int_hi = 6.0
+# Slew-limited variant: rate-limited reference and command, integral on.
+gap_v21 = False
+gap_vref_slew = 2.0  # m/s^2
+gap_u_slew = 0.12    # throttle-brake units per control update

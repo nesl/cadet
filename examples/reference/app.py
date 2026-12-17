@@ -293,7 +293,7 @@ class ReferenceApp(AppPlugin):
         return True, "sent={} received={}".format(stats.sent, stats.received)
 
     @staticmethod
-    def build_server(config, model_search_dirs, logger=None) -> RefServerApp:
+    def build_server(config, model_search_dirs, logger=None, node_name=None) -> RefServerApp:
         return RefServerApp(config, model_search_dirs, logger=logger)
 
     @staticmethod

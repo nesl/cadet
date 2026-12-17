@@ -66,6 +66,7 @@ class CarlaSource(Source):
         # Opt-in deviation (default = original free-running camera); see below.
         self._camera_fixed_rate = bool(src.camera.fixed_rate)
         self._static_pose = src.camera.static
+        self._pair = self._static_pose is not None or src.camera.depth
         self._ego_name = src.scenario.ego_vehicle
         self._ego_role_name = src.scenario.ego_role_name
         # The blueprint fallback says so once rather than per poll: the caller
@@ -132,9 +133,9 @@ class CarlaSource(Source):
         self.prepare()
         if self.vehicle is None and not self.await_scene(self._attach_timeout_s):
             raise RuntimeError("no ego vehicle found; is the sim hook (ScenarioRunner) running?")
-        if self._static_pose is not None:
+        if self._pair:
             if not self._static_cameras:
-                self._static_cameras = self._spawn_static_pair(carla)
+                self._static_cameras = self._spawn_pair(carla)
                 self._world.on_tick(self._record_ego_pose)
         elif self._camera is None:
             self._camera = self._spawn_camera(carla)
@@ -165,7 +166,7 @@ class CarlaSource(Source):
             return None
         import numpy as np
 
-        if self._static_pose is not None:
+        if self._pair:
             rgb, depth_raw = image
             sim_time, frame_id = capture_loc
             return Frame(
@@ -417,6 +418,18 @@ class CarlaSource(Source):
         self.obstacle = None
 
     # --- internals --------------------------------------------------------
+    @property
+    def world(self):
+        """The connected CARLA world (after :meth:`prepare`)."""
+        return self._world
+
+    def find_vehicle(self, role_name):
+        """The vehicle whose ``role_name`` is ``role_name``, or None."""
+        for actor in self._world.get_actors().filter("vehicle.*"):
+            if actor.attributes.get("role_name") == role_name:
+                return actor
+        return None
+
     def _find_ego(self):
         """Return the ego actor by its CARLA ``role_name``, or by blueprint.
 
@@ -432,10 +445,7 @@ class CarlaSource(Source):
         Returns ``None`` when the ego is not there yet (the caller polls).
         """
         if self._ego_role_name:
-            for actor in self._world.get_actors().filter("vehicle.*"):
-                if actor.attributes.get("role_name") == self._ego_role_name:
-                    return actor
-            return None
+            return self.find_vehicle(self._ego_role_name)
         if not self._warned_blueprint_match:
             self._warned_blueprint_match = True
             if self._log:
@@ -493,20 +503,30 @@ class CarlaSource(Source):
         camera.listen(_callback)
         return camera
 
-    def _spawn_static_pair(self, carla):
-        """Spawn an unattached RGB and depth camera at the static pose, return both.
+    def _spawn_pair(self, carla):
+        """Spawn an RGB and a depth camera at one pose, return both.
 
-        Both go in one batch so their ``sensor_tick`` timers start together and
-        fire on the same server tick. Spawned one after the other, the depth
-        image came a tick later and no frame had both. A pair is queued only when
-        frame, timestamp and sensor transform of the two images are identical;
-        any other is counted in ``pair_rejects`` and dropped.
+        The pose is the static world pose when ``camera.static`` is set (an
+        unattached roadside camera), else the ego mount. Both go in one batch so
+        their ``sensor_tick`` timers start together and fire on the same server
+        tick. Spawned one after the other, the depth image came a tick later and
+        no frame had both. A pair is queued only when frame, timestamp and sensor
+        transform of the two images are identical; any other is counted in
+        ``pair_rejects`` and dropped.
         """
         pose = self._static_pose
-        transform = carla.Transform(
-            carla.Location(x=pose.x, y=pose.y, z=pose.z),
-            carla.Rotation(pitch=pose.pitch, yaw=pose.yaw),
-        )
+        if pose is not None:
+            transform = carla.Transform(
+                carla.Location(x=pose.x, y=pose.y, z=pose.z),
+                carla.Rotation(pitch=pose.pitch, yaw=pose.yaw),
+            )
+            parent = []
+        else:
+            transform = carla.Transform(
+                carla.Location(x=self._cam_mount_x, y=0, z=self._cam_mount_z),
+                carla.Rotation(pitch=self._cam_mount_pitch),
+            )
+            parent = [self.vehicle]
         library = self._world.get_blueprint_library()
         commands = []
         for kind in ("rgb", "depth"):
@@ -515,7 +535,7 @@ class CarlaSource(Source):
             bp.set_attribute("image_size_y", str(self._cam_h))
             bp.set_attribute("fov", str(self._cam_fov))
             bp.set_attribute("sensor_tick", "{:.6f}".format(1.0 / float(self._fps)))
-            commands.append(carla.command.SpawnActor(bp, transform))
+            commands.append(carla.command.SpawnActor(bp, transform, *parent))
         results = self._client.apply_batch_sync(commands)
         errors = [r.error for r in results if r.error]
         if errors:
@@ -532,12 +552,13 @@ class CarlaSource(Source):
             return
         tf, v = actor.get_transform(), actor.get_velocity()
         pose = (tf.location.x, tf.location.y, tf.location.z, tf.rotation.yaw,
-                (v.x ** 2 + v.y ** 2 + v.z ** 2) ** 0.5)
+                (v.x ** 2 + v.y ** 2 + v.z ** 2) ** 0.5,
+                tf.rotation.pitch, tf.rotation.roll, v.x, v.y, v.z)
         self._ego_poses[snapshot.frame] = self._latest_ego_pose = pose
         self._ego_poses.pop(snapshot.frame - 300, None)
 
     def pose_at(self, frame):
-        """The ego's ``(x, y, z, yaw, speed)`` at world frame ``frame``; the latest if None."""
+        """The ego's ``(x, y, z, yaw, speed, pitch, roll, vx, vy, vz)`` at world frame ``frame``; the latest if None."""
         return self._latest_ego_pose if frame is None else self._ego_poses.get(frame)
 
     def _on_static_image(self, kind, image):

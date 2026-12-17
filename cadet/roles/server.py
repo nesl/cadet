@@ -793,7 +793,9 @@ def build_server(
     if len(collectors):
         os.makedirs(run_dir, exist_ok=True)
 
-    app = get_app(config.app.plugin).build_server(config, model_dirs, logger=log)
+    app = get_app(config.app.plugin).build_server(
+        config, model_dirs, logger=log, node_name=server_node.name
+    )
     return ServerRuntime(
         bind_host or server_node.host,
         server_node.port,

@@ -604,7 +604,7 @@ class DatasetVlmApp(AppPlugin):
         return True, "sent={} answered={}".format(stats.sent, stats.received)
 
     @staticmethod
-    def build_server(config, model_search_dirs, logger=None) -> ServerApp:
+    def build_server(config, model_search_dirs, logger=None, node_name=None) -> ServerApp:
         return ServerApp(config, model_search_dirs, logger=logger)
 
     @staticmethod

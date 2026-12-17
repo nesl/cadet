@@ -310,7 +310,7 @@ class SurveillanceApp(AppPlugin):
     sim_hooks = staticmethod(BrakingApp.sim_hooks)
 
     @staticmethod
-    def build_server(config, model_search_dirs, logger=None) -> SurveillanceServerApp:
+    def build_server(config, model_search_dirs, logger=None, node_name=None) -> SurveillanceServerApp:
         return SurveillanceServerApp(config, model_search_dirs, logger=logger)
 
     @staticmethod

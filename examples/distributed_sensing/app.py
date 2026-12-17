@@ -616,7 +616,7 @@ class SensingApp(AppPlugin):
         return True, "sent={} answered={}".format(stats.sent, stats.received)
 
     @staticmethod
-    def build_server(config, model_search_dirs, logger=None) -> InferenceApp:
+    def build_server(config, model_search_dirs, logger=None, node_name=None) -> InferenceApp:
         return InferenceApp(config, model_search_dirs, logger=logger)
 
     @staticmethod

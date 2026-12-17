@@ -163,6 +163,9 @@ class Camera(_Strict):
     # Set: no ego camera. An unattached RGB and depth pair sits at this world
     # pose instead (a roadside camera), and frames carry the depth as raw bytes.
     static: Optional[Spawn] = None
+    # Set: an RGB and depth pair at the ego mount instead of the RGB camera alone,
+    # with the depth as raw bytes in the frame meta (as for ``static``).
+    depth: bool = False
 
 
 class Occluder(_Strict):

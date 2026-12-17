@@ -1,0 +1,98 @@
+# Leader-follower (Ch3 Custom_1) on CARLA 0.9.15, in the asynchronous world.
+#
+# The ego follows a leader that drives a speed profile (here the Ch3 one: 15 m/s
+# for 100 m from rest, then a hard stop). Its camera frames go through the Ch3
+# pipeline, perception then control, each placed on the device or the cloud node:
+#   --set app.params.placement.perception=cloud --set app.params.placement.control=device
+# The client talks to the device; the device talks to the cloud, over the second
+# link, when a stage is placed there. Each link is its own: here a constant 0 ms
+# stands in for the local hop and the device-cloud hop alike. A measured trace,
+# one round trip in ms per line, goes on a hop with
+#   --set links.1.network.distribution='{kind: trace, path: <file>, scale: 0.5, random_start: true}'
+# (scale 0.5 turns a round trip into one way; direction both delays both ways).
+#
+# The leader and the controller are config: app.params.leader_profile (ramps
+# {name, to, accel} and holds {name, hold}), app.params.ch3 (parameters of
+# examples.av_pipeline.params, e.g. controller_type: mpc, or gap_law: true with
+# gap_d0 and gap_h for the headway controller).
+extends: ../../configs/base.yaml
+
+experiment:
+  name: leader_follower
+  app: leader_follower
+  repetitions: 1
+  seed: 0
+  end_on: client_report
+  max_startup_s: 600.0
+  max_active_s: 240.0
+
+source:
+  kind: carla
+  fps: 10                  # sensor_tick 0.1 s
+  camera:
+    width: 960
+    height: 512
+    fov: 90.0
+    mount_x: 1.3
+    mount_z: 1.8
+    mount_pitch: -15.0
+    depth: true
+  scenario:
+    map: Town01
+    name: LeaderFollow_1
+    definition: examples/leader_follower/scenarios/follow_scenario.py
+    config_file: examples/leader_follower/scenarios/Follow.xml
+    ego_vehicle: lincoln.mkz_2017
+    target_object: car
+    runner:
+      path: /opt/scenario_runner
+      image: cadet:dev
+      source_digest: e4c09df4d6cf2c5f
+  weather: clear
+  carla:
+    image: carlasim/carla:0.9.15
+    quality: Epic
+    offscreen: true
+    client_egg:
+      name: carla-0.9.15-py3.7-linux-x86_64.egg
+    port: 2000
+    timeout: 10
+
+models:
+  detector: yolo
+  tracker: sort
+  predictor: linear
+  model: yolov8x
+  registry:
+    yolov8x:
+      per_device:
+        gpu: yolov8x.pt
+
+nodes:
+  - {name: client, host: localhost, launcher: local, role: client, device: cpu}
+  - {name: device, host: localhost, port: 10100, launcher: local, role: server, device: gpu, gpu_index: 0}
+  - {name: cloud, host: localhost, port: 10110, launcher: local, role: server, device: gpu, gpu_index: 0}
+
+channels:
+  - {name: frames, from: client, to: device, max_queue: 2, send_meta: false}
+
+links:
+  - name: device_link
+    from: client
+    to: device
+    direction: both
+    network:
+      mode: delay
+      distribution: {kind: constant, value_ms: 0.0}
+      loss: 0.0
+  - name: cloud_link
+    from: device
+    to: cloud
+    direction: both
+    network:
+      mode: delay
+      distribution: {kind: constant, value_ms: 0.0}
+      loss: 0.0
+
+app:
+  plugin: leader_follower

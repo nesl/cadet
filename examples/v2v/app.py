@@ -931,7 +931,7 @@ class V2VApp(AppPlugin):
         ]
 
     @staticmethod
-    def build_server(config, model_search_dirs, logger=None) -> "V2VServerApp":
+    def build_server(config, model_search_dirs, logger=None, node_name=None) -> "V2VServerApp":
         return V2VServerApp(config, model_search_dirs, logger=logger)
 
     @staticmethod

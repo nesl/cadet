@@ -1015,7 +1015,7 @@ class V2IApp(AppPlugin):
         ]
 
     @staticmethod
-    def build_server(config, model_search_dirs, logger=None) -> "RSUServerApp":
+    def build_server(config, model_search_dirs, logger=None, node_name=None) -> "RSUServerApp":
         return RSUServerApp(config, model_search_dirs, logger=logger)
 
     @staticmethod

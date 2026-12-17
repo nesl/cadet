@@ -63,6 +63,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && tar -xzf /tmp/docker.tgz -C /tmp docker/docker \
     && rm /tmp/docker.tgz
 
+# SORT, fetched here and not committed (it is GPL and stays a separate
+# component, see NOTICE). The fork is the one Pylot used; a few lines are
+# patched so it imports under numpy 1.24 without matplotlib and scikit-image.
+FROM ubuntu:20.04 AS sort
+ARG SORT_REF=31ddc24fefbd88995a64fae35af3939d0dc43582
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && git clone https://github.com/ICGog/sort.git /sort \
+    && git -C /sort checkout "${SORT_REF}" \
+    && sed -i -e '/^import matplotlib/d' -e '/^from skimage import io$/d' \
+        -e 's/np\.bool\b/bool/g' -e 's/np\.int\b/int/g' /sort/sort.py /sort/utils.py
+
 # The base is Ubuntu 20.04, and the CARLA client is why. Python 3.8 is required
 # (the 0.9.10 client exists only for cp37/cp38), but so is Ubuntu: the egg's
 # native extension links against libjpeg.so.8, which is Ubuntu's soname. Debian
@@ -166,6 +178,7 @@ RUN set -e; \
 RUN if [ "$INSTALL_ML" = "1" ]; then \
         python -m pip install --no-cache-dir \
             torch==2.4.1 torchvision==0.19.1 ultralytics==8.3.28 filterpy==1.4.5 \
+            cvxpy==1.1.15 osqp==0.6.2.post0 \
             opencv-python==4.9.0.80 ; \
     fi
 # Pinned to the same versions as the emulation image, so a scenario behaves the
@@ -181,6 +194,7 @@ RUN if [ "$INSTALL_SIM" = "1" ]; then \
 # The docker client from its fetch stage. Before the app code, so an edit to
 # the repository does not invalidate it.
 COPY --from=dockercli /tmp/docker/docker /usr/local/bin/docker
+COPY --from=sort /sort/sort.py /sort/utils.py /usr/local/lib/python3.8/dist-packages/sort/
 
 # App code last so edits don't bust the dependency layers.
 COPY . .

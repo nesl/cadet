@@ -7,7 +7,6 @@ import copy
 import enum
 import itertools
 import math
-import os
 
 import numpy as np
 
@@ -255,12 +254,6 @@ class World(object):
         min_speed_factor_v = compute_vehicle_speed_factor(
             ego_location_2d, obstacle.transform.location.as_vector_2D(),
             wp_vector)
-        v_dist = obstacle.transform.location.as_vector_2D().l2_distance(ego_location_2d)
-        os.makedirs(params.OUTPUT_DIR, exist_ok=True)
-        f=open(os.path.join(params.OUTPUT_DIR, "dist_sortpid_service.txt"), 'a')
-        f.write(str(v_dist))
-        f.write('\n')
-        f.close()
         transforms = itertools.islice(
             obstacle.predicted_trajectory, 0,
             min(NUM_FUTURE_TRANSFORMS, len(obstacle.predicted_trajectory)))

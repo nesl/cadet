@@ -13,6 +13,7 @@ from examples.av_pipeline import params
 
 log_dir = os.path.join(params.OUTPUT_DIR, 'logs') + os.sep
 metrics_dir = os.path.join(params.OUTPUT_DIR, 'metrics') + os.sep
+os.makedirs(metrics_dir, exist_ok=True)  # the metrics file and params.timestamp_log_file sit in it and its parent
 
 def setup_module_logging(module_name):
     # Ensure the log directory exists

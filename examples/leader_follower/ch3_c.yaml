@@ -4,7 +4,8 @@
 #   --set app.params.placement.perception=<device|cloud> --set app.params.placement.control=<device|cloud>
 # (dd, dc, cd, cc: the first letter is where perception runs, the second control).
 # The leader follows a fixed route and speed profile (launch to 10 m/s, cruise, slow to 5 m/s,
-# hold, speed up to 12 m/s); the ego keeps a 15 m gap at standstill plus 1.5 s of headway.
+# hold, speed up to 12 m/s); the ego holds the Ch3 target gap of 15 m (headway 0). The headway side cell sets
+# gap_h=1.5 and start_gap_m=30 for a 15 m + 1.5 s * speed gap.
 # The cloud hop is a constant 22 ms round trip in delay mode (11 ms each way); the device
 # is reached over its own link, with no delay added. The device node runs on another machine
 # with `nodes.1.launcher=ssh_venv` and its venv, host and user set on the command line.
@@ -44,8 +45,9 @@ app:
   plugin: leader_follower
   params:
     ego_spawn: {x: 396.0, y: 308.0, z: 0.3, yaw: -90.0}
-    start_gap_m: 30.0
+    start_gap_m: 15.0
     max_sim_s: 34.0
+    frame_encoding: jpeg   # zlib raw frames cost the client about 140 ms a frame (loop 3.5 Hz); see images.py
     leader_profile:
       - {name: launch, to: 10.0, accel: 3.0}
       - {name: cruise, hold: 10.0}
@@ -57,7 +59,7 @@ app:
       gap_law: true
       gap_integral: true
       gap_d0: 15.0
-      gap_h: 1.5
+      gap_h: 0.0
       gap_kg: 0.6
       gap_vcap: 15.0
     tiers:

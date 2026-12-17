@@ -17,7 +17,7 @@
 #   CH3_CARLA_PORT         CARLA rpc port (default 2200)
 #   CH3_GPU                host GPU index the cloud tier runs on (default 1); CARLA uses 0
 #   CADET_SCENARIO_RUNNER_DIR, CADET_CARLA_PYTHONAPI_DIR   as scripts/cadet
-# An ssh master connection to the device machine must be open at $CH3_ROOT/ssh/ctl/orin3.sock
+# An ssh master connection to the device machine must be open at $CH3_ROOT/ssh/ctl/<device>.sock
 # (the run reaches the machine through it and holds no key).
 set -euo pipefail
 

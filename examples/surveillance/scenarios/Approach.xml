@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<scenarios>
+    <scenario name="SurveillanceApproach_1" type="SurveillanceApproachScenario" town="Town02">
+        <ego_vehicle x="154.0" y="105.4" z="0.5" yaw="180" model="vehicle.audi.a2" />
+        <weather cloudiness="0" precipitation="0" precipitation_deposits="0"
+                 wind_intensity="0" sun_azimuth_angle="0" sun_altitude_angle="75" />
+    </scenario>
+</scenarios>

@@ -127,6 +127,16 @@ class Experiment(_Strict):
 # ---------------------------------------------------------------------------
 # source (discriminated union on `kind`)
 # ---------------------------------------------------------------------------
+class Spawn(_Strict):
+    """A world pose (metres, degrees) for spawning an actor."""
+
+    x: float
+    y: float
+    z: float = 0.0
+    yaw: float = 0.0
+    pitch: float = 0.0
+
+
 class Camera(_Strict):
     """Ego camera sensor geometry."""
 
@@ -150,15 +160,9 @@ class Camera(_Strict):
     # ``1/source.fps`` of simulated time, which makes the sampled ego positions
     # repeat across runs; left False to reproduce the original exactly.
     fixed_rate: bool = False
-
-
-class Spawn(_Strict):
-    """A world pose (metres, degrees) for spawning an actor."""
-
-    x: float
-    y: float
-    z: float = 0.0
-    yaw: float = 0.0
+    # Set: no ego camera. An unattached RGB and depth pair sits at this world
+    # pose instead (a roadside camera), and frames carry the depth as raw bytes.
+    static: Optional[Spawn] = None
 
 
 class Occluder(_Strict):

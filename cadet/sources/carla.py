@@ -23,6 +23,7 @@ How to configure it:
     address at run time with ``--set source.carla.host=<HOST_IP>``.
 """
 
+import threading
 import time
 from queue import Empty, Queue
 from typing import Any, Dict, Optional
@@ -64,6 +65,7 @@ class CarlaSource(Source):
         self._fps = src.fps  # camera capture rate (used only when camera.fixed_rate)
         # Opt-in deviation (default = original free-running camera); see below.
         self._camera_fixed_rate = bool(src.camera.fixed_rate)
+        self._static_pose = src.camera.static
         self._ego_name = src.scenario.ego_vehicle
         self._ego_role_name = src.scenario.ego_role_name
         # The blueprint fallback says so once rather than per poll: the caller
@@ -78,6 +80,12 @@ class CarlaSource(Source):
         self._client = None
         self._world = None
         self._camera = None
+        self._static_cameras = []
+        self._pending_pairs: Dict[int, Dict[str, Any]] = {}
+        self._pair_lock = threading.Lock()
+        self.pair_rejects = 0
+        self._ego_poses: Dict[int, tuple] = {}
+        self._latest_ego_pose = None
         self._rgb_queue: "Queue" = Queue(maxsize=self._cam_queue_size)
         self.vehicle = None
         self.obstacle = None
@@ -124,7 +132,11 @@ class CarlaSource(Source):
         self.prepare()
         if self.vehicle is None and not self.await_scene(self._attach_timeout_s):
             raise RuntimeError("no ego vehicle found; is the sim hook (ScenarioRunner) running?")
-        if self._camera is None:
+        if self._static_pose is not None:
+            if not self._static_cameras:
+                self._static_cameras = self._spawn_static_pair(carla)
+                self._world.on_tick(self._record_ego_pose)
+        elif self._camera is None:
             self._camera = self._spawn_camera(carla)
         self.obstacle = self._find_obstacle()
 
@@ -153,6 +165,15 @@ class CarlaSource(Source):
             return None
         import numpy as np
 
+        if self._static_pose is not None:
+            rgb, depth_raw = image
+            sim_time, frame_id = capture_loc
+            return Frame(
+                image=rgb,
+                meta={"depth_raw": depth_raw, "capture_sim": sim_time, "frame": frame_id,
+                      "capture_time": capture_time},
+            )
+
         # BGRA -> RGB, matching the original client's reshape/channel order. One
         # ``ascontiguousarray`` materialises the reversed view into a fresh,
         # memory-safe contiguous buffer (the source ``carla.Image`` may be
@@ -167,13 +188,14 @@ class CarlaSource(Source):
         return Frame(image=array, meta={"capture_loc": capture_loc, "capture_time": capture_time})
 
     def close(self) -> None:
-        for actor in (self._camera,):
+        for actor in [self._camera] + self._static_cameras:
             try:
                 if actor is not None:
                     actor.destroy()
             except Exception:
                 pass
         self._camera = None
+        self._static_cameras = []
 
     def exhausted(self) -> bool:
         """Never: a running simulator keeps producing frames until it is closed.
@@ -470,3 +492,81 @@ class CarlaSource(Source):
 
         camera.listen(_callback)
         return camera
+
+    def _spawn_static_pair(self, carla):
+        """Spawn an unattached RGB and depth camera at the static pose, return both.
+
+        Both go in one batch so their ``sensor_tick`` timers start together and
+        fire on the same server tick. Spawned one after the other, the depth
+        image came a tick later and no frame had both. A pair is queued only when
+        frame, timestamp and sensor transform of the two images are identical;
+        any other is counted in ``pair_rejects`` and dropped.
+        """
+        pose = self._static_pose
+        transform = carla.Transform(
+            carla.Location(x=pose.x, y=pose.y, z=pose.z),
+            carla.Rotation(pitch=pose.pitch, yaw=pose.yaw),
+        )
+        library = self._world.get_blueprint_library()
+        commands = []
+        for kind in ("rgb", "depth"):
+            bp = library.find("sensor.camera." + kind)
+            bp.set_attribute("image_size_x", str(self._cam_w))
+            bp.set_attribute("image_size_y", str(self._cam_h))
+            bp.set_attribute("fov", str(self._cam_fov))
+            bp.set_attribute("sensor_tick", "{:.6f}".format(1.0 / float(self._fps)))
+            commands.append(carla.command.SpawnActor(bp, transform))
+        results = self._client.apply_batch_sync(commands)
+        errors = [r.error for r in results if r.error]
+        if errors:
+            raise RuntimeError("could not spawn the static camera pair: {}".format(errors))
+        cameras = [self._world.get_actor(r.actor_id) for r in results]
+        for camera, kind in zip(cameras, ("rgb", "depth")):
+            camera.listen(lambda image, kind=kind: self._on_static_image(kind, image))
+        return cameras
+
+    def _record_ego_pose(self, snapshot) -> None:
+        """Keep the ego's pose by world frame, from the snapshot and not an RPC."""
+        actor = snapshot.find(self.vehicle.id)
+        if actor is None:
+            return
+        tf, v = actor.get_transform(), actor.get_velocity()
+        pose = (tf.location.x, tf.location.y, tf.location.z, tf.rotation.yaw,
+                (v.x ** 2 + v.y ** 2 + v.z ** 2) ** 0.5)
+        self._ego_poses[snapshot.frame] = self._latest_ego_pose = pose
+        self._ego_poses.pop(snapshot.frame - 300, None)
+
+    def pose_at(self, frame):
+        """The ego's ``(x, y, z, yaw, speed)`` at world frame ``frame``; the latest if None."""
+        return self._latest_ego_pose if frame is None else self._ego_poses.get(frame)
+
+    def _on_static_image(self, kind, image):
+        if len(image.raw_data) != image.height * image.width * 4:
+            return
+        import numpy as np
+
+        raw = bytes(image.raw_data)
+        if kind == "rgb":
+            raw = np.ascontiguousarray(
+                np.frombuffer(raw, dtype=np.uint8).reshape((image.height, image.width, 4))[:, :, 2::-1]
+            )
+        t = image.transform
+        seen = (image.timestamp, t.location.x, t.location.y, t.location.z,
+                t.rotation.pitch, t.rotation.yaw, t.rotation.roll)
+        with self._pair_lock:
+            entry = self._pending_pairs.setdefault(image.frame, {"wall": time.time()})
+            entry[kind] = (raw, seen)
+            for stale in [f for f in self._pending_pairs if f < image.frame - 30]:
+                del self._pending_pairs[stale]
+            if "rgb" not in entry or "depth" not in entry:
+                return
+            del self._pending_pairs[image.frame]
+        if entry["rgb"][1] != entry["depth"][1]:
+            self.pair_rejects += 1
+            return
+        try:
+            self._rgb_queue.put_nowait(
+                ((entry["rgb"][0], entry["depth"][0]), (image.timestamp, image.frame), entry["wall"])
+            )
+        except Exception:
+            pass  # queue full -> drop, as the ego camera does

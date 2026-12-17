@@ -216,6 +216,19 @@ Ego camera sensor geometry.
 | `mount_pitch` | float | `-10.0` |  |
 | `queue_size` | int | `10` |  |
 | `fixed_rate` | bool | `False` |  |
+| `static` | Spawn (optional) | `None` |  |
+
+### `Spawn`
+
+A world pose (metres, degrees) for spawning an actor.
+
+| field | type | default | notes |
+|---|---|---|---|
+| `x` | float | — (required) |  |
+| `y` | float | — (required) |  |
+| `z` | float | `0.0` |  |
+| `yaw` | float | `0.0` |  |
+| `pitch` | float | `0.0` |  |
 
 ### `Scenario`
 
@@ -237,17 +250,6 @@ Scenario geometry and lifetime (fields optional; apps use a subset).
 | `name` | str (optional) | `None` |  |
 | `definition` | str (optional) | `None` |  |
 | `config_file` | str (optional) | `None` |  |
-
-### `Spawn`
-
-A world pose (metres, degrees) for spawning an actor.
-
-| field | type | default | notes |
-|---|---|---|---|
-| `x` | float | — (required) |  |
-| `y` | float | — (required) |  |
-| `z` | float | `0.0` |  |
-| `yaw` | float | `0.0` |  |
 
 ### `Occluder`
 

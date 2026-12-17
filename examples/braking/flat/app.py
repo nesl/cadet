@@ -207,9 +207,11 @@ def save_annotated_detection(rgb, result, class_names, out_dir, frame_id) -> Non
 class BrakingServerApp:
     """Runs YOLO on received frames and brakes after N consecutive detections."""
 
+    params_model = BrakingParams
+
     def __init__(self, config, model_search_dirs: List[str], logger=None):
         self.cfg = config
-        self.params = BrakingParams.model_validate(config.app.params)
+        self.params = self.params_model.model_validate(config.app.params)
         self.search_dirs = model_search_dirs
         self._log = logger or (lambda m: None)
         self._model = None
@@ -268,11 +270,11 @@ class BrakingServerApp:
         self._model.predict(dummy, verbose=False, device=self._device)
         self._log("[server] warmup predict took {:.3f}s on {}".format(time.time() - t0, self._device))
 
-    def handle(self, payload: bytes, ctx=None) -> Optional[bytes]:
-        message = wire_decode(payload)
-        frame_id = message.get("frame_id", -1)
-        rgb = message["rgb_frame"]
-        t_start = time.time()
+    def _frame_rgb(self, message):
+        return message["rgb_frame"]
+
+    def _detect(self, rgb, frame_id):
+        """Run the detector on one frame; return its boxes and whether one qualifies."""
         detections = self._model.predict(rgb, verbose=False, device=self._device)
 
         boxes = []
@@ -291,6 +293,13 @@ class BrakingServerApp:
         found = frame_triggers_brake(
             boxes, self._target_ids, self.params.roi.cx_min, self.params.roi.cx_max, self.params.conf_thresh
         )
+        return boxes, found
+
+    def handle(self, payload: bytes, ctx=None) -> Optional[bytes]:
+        message = wire_decode(payload)
+        frame_id = message.get("frame_id", -1)
+        t_start = time.time()
+        boxes, found = self._detect(self._frame_rgb(message), frame_id)
         self._consecutive = self._consecutive + 1 if found else 0
 
         self._rec.record(
@@ -324,9 +333,11 @@ class BrakingServerApp:
 class BrakingClientApp:
     """Client hooks: cruise to target speed, send frames, brake on command."""
 
+    params_model = BrakingParams
+
     def __init__(self, config, run_id: str, rep: int, csv_path: str, logger=None):
         self.cfg = config
-        self.params = BrakingParams.model_validate(config.app.params)
+        self.params = self.params_model.model_validate(config.app.params)
         self.source = None
         self.transport = None
         self._log = logger or (lambda m: None)
@@ -384,11 +395,13 @@ class BrakingClientApp:
             if raw is None:
                 break
             try:
-                cmd = wire_decode(raw)
-                if cmd.get("brake", False):
-                    self._replies.put(cmd)
+                self._on_reply(wire_decode(raw))
             except Exception:
                 continue
+
+    def _on_reply(self, cmd: dict) -> None:
+        if cmd.get("brake", False):
+            self._replies.put(cmd)
 
     def poll_reply(self, ctx) -> Optional[dict]:
         try:
@@ -488,6 +501,9 @@ class BrakingClientApp:
     def should_transmit(self, ctx) -> bool:
         return self._transmit
 
+    def _frame_payload(self, image):
+        return image
+
     def process_frame(self, frame, ctx) -> bytes:
         fid = self._frame_counter
         self._cur_fid = fid
@@ -502,7 +518,8 @@ class BrakingClientApp:
             self._viz.save_frame(frame.image, fid)
         if self._orig_loop and hasattr(self.source, "poll_control"):
             self.source.poll_control()  # the original read get_control per sent frame
-        msg = {"frame_id": fid, "timestamp": capture_time, "rgb_frame": frame.image, "frame_type": "I"}
+        msg = {"frame_id": fid, "timestamp": capture_time, "rgb_frame": self._frame_payload(frame.image),
+               "frame_type": "I"}
         return wire_encode(msg)
 
     def on_frame_sent(self, frame, ctx) -> None:

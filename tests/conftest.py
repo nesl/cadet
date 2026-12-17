@@ -18,6 +18,7 @@ EXAMPLE_CONFIGS = [BRAKING_CONFIG]
 # Registering the braking plugin once makes its params_model available to tests
 # that call resolve_app_params / get_app("braking").
 import examples.braking.flat.app  # noqa: E402,F401
+import examples.braking.classb.app  # noqa: E402,F401
 
 
 @pytest.fixture

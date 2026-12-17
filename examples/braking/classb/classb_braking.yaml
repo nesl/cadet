@@ -1,0 +1,112 @@
+# Class B emergency braking: the ego drives at a static obstacle (car or person)
+# with a camera, a detector on the server finds it, a rate-aware time-window
+# trigger fires and the ego brakes. One JPEG frame in flight at a time.
+#
+#   cadet run examples/braking/classb/classb_braking.yaml \
+#       --app-module examples.braking.classb.app --model-dir <DIR> \
+#       --set links.0.network.mode=none          # no network; default is a delay trace
+#
+# Obstacle: source.scenario.target_object car (40mph) or person (20mph, set
+# ego_speed too). The delay trace is a file of RTT samples in ms, one per line,
+# replayed per forward message: point it with
+# --set links.0.network.distribution.path=<FILE>.
+extends: ../../../configs/base.yaml
+
+experiment:
+  name: classb_braking
+  app: braking_b
+  repetitions: 1
+  seed: 0
+  end_on: client_report
+  max_startup_s: 240.0
+  max_active_s: 120.0
+
+source:
+  kind: carla
+  fps: 10
+  camera:
+    width: 800
+    height: 600
+    fov: 60.0
+    fixed_rate: true        # sensor_tick = 1/fps, as the 10 fps Class B camera
+  scenario:
+    map: Town05
+    name: BrakingScenario_1
+    definition: examples/braking/flat/scenarios/open_loop_braking_scenario.py
+    config_file: examples/braking/flat/scenarios/OLBraking.xml
+    ego_vehicle: audi.tt
+    target_object: car
+    ego_speed: 40mph
+    runner:
+      path: /opt/scenario_runner
+      image: cadet:dev
+      source_digest: e4c09df4d6cf2c5f
+  weather: clear
+  carla:
+    image: carlasim/carla:0.9.15
+    gpu_index: 1
+    quality: Low
+    offscreen: true
+    client_egg:
+      name: carla-0.9.15-py3.7-linux-x86_64.egg
+    port: 2000
+    timeout: 10
+
+models:
+  warmup: true
+  detector: yolo
+  tracker: sort
+  predictor: linear
+  model: yolo11m
+  registry:
+    yolo11m:
+      per_device:
+        gpu: yolo11m.pt
+        edge: yolo11m.engine
+        hailo: yolo11m.hef
+    coco_labels:
+      per_device:
+        gpu: coco.names
+        edge: coco.names
+        hailo: coco.names
+
+nodes:
+  - name: client
+    host: localhost
+    launcher: local
+    role: client
+    device: cpu
+  - name: server
+    host: localhost
+    port: 10100
+    launcher: local
+    role: server
+    device: gpu
+    gpu_index: 0
+    extra_processing_ms: 13.0
+
+channels:
+  - name: frames
+    from: client
+    to: server
+    max_queue: 1
+    send_meta: false
+    stop_on_brake: true
+
+links:
+  - name: frames_link
+    from: client
+    to: server
+    direction: forward
+    network:
+      mode: delay
+      distribution:
+        kind: trace
+        path: traces/wifi.txt
+      loss: 0.0
+
+app:
+  plugin: braking_b
+  params:
+    client_visualizer: false
+    original_client_loop: false

@@ -8,7 +8,7 @@
 #
 # Obstacle: source.scenario.target_object car (40mph) or person (20mph, set
 # ego_speed too). The delay trace is a file of RTT samples in ms, one per line,
-# replayed per forward message: point it with
+# replayed on each direction at half its value (it is an RTT): point it with
 # --set links.0.network.distribution.path=<FILE>.
 extends: ../../../configs/base.yaml
 
@@ -29,6 +29,7 @@ source:
     height: 600
     fov: 60.0
     fixed_rate: true        # sensor_tick = 1/fps, as the 10 fps Class B camera
+    poll_s: 0.02            # control loop at about 50 Hz, as the Class B client
   scenario:
     map: Town05
     name: BrakingScenario_1
@@ -97,12 +98,13 @@ links:
   - name: frames_link
     from: client
     to: server
-    direction: forward
+    direction: both
     network:
       mode: delay
       distribution:
         kind: trace
         path: traces/wifi.txt
+        scale: 0.5          # the trace is RTT: half each way
       loss: 0.0
 
 app:

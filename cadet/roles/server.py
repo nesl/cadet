@@ -47,7 +47,7 @@ from cadet.config.routes import (
 )
 from cadet.core.apps import get_app
 from cadet.core.codec import set_wire_encoding_from_config
-from cadet.core.network import build_path_network_model
+from cadet.core.network import DelayLog, build_path_network_model
 from cadet.core.transport import (
     MODE_FRAME,
     PROTOCOL_TCP,
@@ -232,8 +232,9 @@ class PeerModels:
     change and this is not the place to make one.
     """
 
-    def __init__(self, config, node_name, seed=None, log=None):
+    def __init__(self, config, node_name, seed=None, log=None, delay_log=None):
         self._seed = seed
+        self._delay_log = delay_log
         self._log = log or (lambda m: None)
         default = path_into_node(config, node_name)
         self._default_hops = _hops_of(config, default)
@@ -271,10 +272,15 @@ class PeerModels:
         reverse = [hop.network for hop in hops_in_direction(hops, "reverse")]
         recv = send = None
         if forward:
-            recv = build_path_network_model(forward, rng=random.Random(base))
+            recv = build_path_network_model(
+                forward, rng=random.Random(base), log=self._delay_log, direction="forward"
+            )
         if reverse:
             send = build_path_network_model(
-                reverse, rng=random.Random(None if base is None else base + 100000)
+                reverse,
+                rng=random.Random(None if base is None else base + 100000),
+                log=self._delay_log,
+                direction="reverse",
             )
         return recv, send
 
@@ -574,6 +580,8 @@ class ServerRuntime:
                         # says nothing to a reader of the CSV.
                         label="client{}".format(cid),
                     )
+                    # Closed at stop, which first sends any reply a delay line still holds.
+                    closers.append(transport.close)
                     Thread(target=feeder, args=(transport, cid), daemon=True).start()
                     self.log("[server] client {} connected".format(cid))
 
@@ -769,7 +777,11 @@ def build_server(
     # see :class:`PeerModels`.
     seed = config.experiment.seed
 
-    model_factory = PeerModels(config, server_node.name, seed=seed, log=log)
+    run_dir = output_dir(config, run_id)
+    model_factory = PeerModels(
+        config, server_node.name, seed=seed, log=log,
+        delay_log=DelayLog(os.path.join(run_dir, "delays_{}.csv".format(server_node.name))),
+    )
 
     # How many clients connect to this server. One distinct peer path in = one
     # expected connection; >1 (an ego + a roadside feed into one RSU, N sensors into
@@ -783,7 +795,6 @@ def build_server(
     # experiment directory, named with the config hash - which is why it was
     # reported as never written when it was being written all along, and why two
     # reps of one config wrote to the same file.
-    run_dir = output_dir(config, run_id)
     metrics_path = os.path.join(run_dir, "server_metrics_{}.csv".format(server_node.name))
     scheduler = getattr(server_node, "scheduler", None) or "fifo"
 

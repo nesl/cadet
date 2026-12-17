@@ -24,9 +24,12 @@ yield a :class:`NullNetworkModel` so kernel-level backends are not counted
 twice.
 """
 
+import csv
 import math
 import os
 import random
+import threading
+import time
 from abc import ABC, abstractmethod
 from typing import List, Optional
 
@@ -78,21 +81,35 @@ class _Lognormal(_Distribution):
 
 
 class _Trace(_Distribution):
-    """Replays delays (one per line, in ms) from a trace file, cycling."""
+    """Replays delays (one per line, in ms) from a trace file, cycling.
 
-    def __init__(self, path: str):
+    ``scale`` multiplies every value; 0.5 turns a round-trip trace into the
+    one-way delay of each direction. ``random_start`` begins at an index drawn
+    from the model's own seeded stream instead of at the first line, so
+    repetitions of a run see different stretches of the trace and one seed
+    always sees the same one. ``index`` is the line used by the latest sample.
+    """
+
+    def __init__(self, path: str, scale: float = 1.0, random_start: bool = False):
         if not os.path.exists(path):
             raise RuntimeError("delay trace not found: {}".format(path))
         with open(path) as fh:
-            self._vals: List[float] = [float(x) / 1000.0 for x in fh.read().split() if x.strip()]
+            self._vals: List[float] = [
+                float(x) * scale / 1000.0 for x in fh.read().split() if x.strip()
+            ]
         if not self._vals:
             raise RuntimeError("empty delay trace: {}".format(path))
+        self._random_start = random_start
         self._i = 0
+        self.index = -1
 
     def sample_s(self, rng: random.Random) -> float:
-        v = self._vals[self._i % len(self._vals)]
+        if self._random_start:
+            self._i = rng.randrange(len(self._vals))
+            self._random_start = False
+        self.index = self._i % len(self._vals)
         self._i += 1
-        return max(0.0, v)
+        return max(0.0, self._vals[self.index])
 
 
 def _build_distribution(dist) -> _Distribution:
@@ -104,7 +121,7 @@ def _build_distribution(dist) -> _Distribution:
     if kind == "lognormal":
         return _Lognormal(dist.p50_ms, dist.p99_ms)
     if kind == "trace":
-        return _Trace(dist.path)
+        return _Trace(dist.path, dist.scale, dist.random_start)
     raise ValueError("unknown distribution kind {!r}".format(kind))
 
 
@@ -123,6 +140,37 @@ class NetworkModel(ABC):
     @abstractmethod
     def serialization_s(self, size_bytes: int) -> float:
         """Transmission (serialization) delay for ``size_bytes`` at the link rate."""
+
+
+class DelayLog:
+    """The delay each message was given, one CSV row per sample.
+
+    Written by the model that sampled it, so what a run applied can be checked
+    against what the trace holds. The file is created on the first sample, so a
+    run whose links apply no delay leaves none. ``trace_idx`` is the trace line
+    used, or -1 for a distribution that has no lines.
+    """
+
+    FIELDS = ["msg_id", "direction", "t_wall", "delay_ms", "trace_idx"]
+
+    def __init__(self, path: str):
+        self._path = path
+        self._lock = threading.Lock()
+        self._counts = {}
+        self._handle = None
+        self._writer = None
+
+    def write(self, direction: str, delay_s: float, index: int) -> None:
+        with self._lock:
+            if self._writer is None:
+                os.makedirs(os.path.dirname(self._path) or ".", exist_ok=True)
+                self._handle = open(self._path, "w", newline="")
+                self._writer = csv.writer(self._handle)
+                self._writer.writerow(self.FIELDS)
+            n = self._counts.get(direction, 0)
+            self._counts[direction] = n + 1
+            self._writer.writerow([n, direction, "%.6f" % time.time(), "%.3f" % (delay_s * 1000.0), index])
+            self._handle.flush()
 
 
 class NullNetworkModel(NetworkModel):
@@ -147,14 +195,21 @@ class SampledNetworkModel(NetworkModel):
         loss: float = 0.0,
         bandwidth_mbps: Optional[float] = None,
         rng: Optional[random.Random] = None,
+        log: Optional[DelayLog] = None,
+        direction: str = "",
     ):
         self._dist = distribution
         self._loss = loss
         self._bw = bandwidth_mbps
         self._rng = rng if rng is not None else random.Random()
+        self._log = log
+        self._direction = direction
 
     def sample_delay_s(self) -> float:
-        return self._dist.sample_s(self._rng)
+        delay = self._dist.sample_s(self._rng)
+        if self._log is not None:
+            self._log.write(self._direction, delay, getattr(self._dist, "index", -1))
+        return delay
 
     def drops(self) -> bool:
         return self._loss > 0.0 and self._rng.random() < self._loss
@@ -204,7 +259,9 @@ class CompositeNetworkModel(NetworkModel):
 IN_PROCESS_MODES = ("delay",)
 
 
-def build_network_model(net, rng: Optional[random.Random] = None) -> NetworkModel:
+def build_network_model(
+    net, rng: Optional[random.Random] = None, log: Optional[DelayLog] = None, direction: str = ""
+) -> NetworkModel:
     """Build a runtime :class:`NetworkModel` from a schema ``NetworkModel`` config.
 
     Only ``mode: delay`` yields a :class:`SampledNetworkModel`; every other mode
@@ -214,7 +271,8 @@ def build_network_model(net, rng: Optional[random.Random] = None) -> NetworkMode
     configured delay twice.
 
     ``rng`` makes the samples reproducible (seed it from the experiment seed in
-    runs; fix it in tests).
+    runs; fix it in tests). ``log``, with the ``direction`` it labels rows by,
+    records every delay the model samples.
     """
     mode = getattr(net, "mode", "none")
     if mode not in IN_PROCESS_MODES:
@@ -225,10 +283,14 @@ def build_network_model(net, rng: Optional[random.Random] = None) -> NetworkMode
         loss=getattr(net, "loss", 0.0) or 0.0,
         bandwidth_mbps=getattr(net, "bandwidth_mbps", None),
         rng=rng,
+        log=log,
+        direction=direction,
     )
 
 
-def build_path_network_model(nets, rng: Optional[random.Random] = None) -> NetworkModel:
+def build_path_network_model(
+    nets, rng: Optional[random.Random] = None, log: Optional[DelayLog] = None, direction: str = ""
+) -> NetworkModel:
     """Build one model for a path of hop ``network`` configs, in order.
 
     One hop gives exactly what :func:`build_network_model` gives, so a direct
@@ -240,11 +302,11 @@ def build_path_network_model(nets, rng: Optional[random.Random] = None) -> Netwo
     if not nets:
         return NullNetworkModel()
     if len(nets) == 1:
-        return build_network_model(nets[0], rng=rng)
+        return build_network_model(nets[0], rng=rng, log=log, direction=direction)
     models = []
     for index, net in enumerate(nets):
         hop_rng = None if rng is None else random.Random(rng.random() + index)
-        models.append(build_network_model(net, rng=hop_rng))
+        models.append(build_network_model(net, rng=hop_rng, log=log, direction=direction))
     if all(isinstance(model, NullNetworkModel) for model in models):
         return NullNetworkModel()
     return CompositeNetworkModel(models)

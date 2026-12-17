@@ -1,0 +1,16 @@
+# The surveillance experiment over a round-trip trace: every message is delayed
+# by half the trace value in each direction, from a seeded start. Pass the trace
+# with --set links.0.network.distribution.path=<file, one round trip in ms per line>.
+extends: surveillance.yaml
+
+experiment: {name: surveillance_wifi, seed: 1}
+
+links:
+  - name: frames_link
+    from: client
+    to: server
+    direction: both
+    network:
+      mode: delay
+      distribution: {kind: trace, path: TRACE, scale: 0.5, random_start: true}
+      loss: 0.0

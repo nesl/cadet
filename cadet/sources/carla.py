@@ -62,6 +62,7 @@ class CarlaSource(Source):
         self._cam_mount_z = getattr(src.camera, "mount_z", _CAMERA_Z)
         self._cam_mount_pitch = getattr(src.camera, "mount_pitch", _CAMERA_PITCH)
         self._cam_queue_size = int(getattr(src.camera, "queue_size", 10))
+        self._cam_poll_s = float(getattr(src.camera, "poll_s", 0.2))
         self._fps = src.fps  # camera capture rate (used only when camera.fixed_rate)
         # Opt-in deviation (default = original free-running camera); see below.
         self._camera_fixed_rate = bool(src.camera.fixed_rate)
@@ -161,7 +162,7 @@ class CarlaSource(Source):
         # Server-delay-bound apps (braking/V2V) are never camera-limited, so
         # this does not change their cadence.
         try:
-            image, capture_loc, capture_time = self._rgb_queue.get(timeout=0.2)
+            image, capture_loc, capture_time = self._rgb_queue.get(timeout=self._cam_poll_s)
         except Empty:
             return None
         import numpy as np

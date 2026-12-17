@@ -495,6 +495,8 @@ Replay delays from a recorded trace file.
 |---|---|---|---|
 | `kind` | one of {'trace'} | `trace` |  |
 | `path` | str | — (required) |  |
+| `scale` | float | `1.0` |  |
+| `random_start` | bool | `False` |  |
 
 ### `WifiConfig`
 

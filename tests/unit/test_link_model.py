@@ -20,7 +20,7 @@ import pytest
 
 from cadet.core.network import SampledNetworkModel, _Constant, _Lognormal, _Normal
 from cadet.core.service import send_msg
-from cadet.core.transport import _LengthFraming, _RecvDelayLine, _SocketChannel
+from cadet.core.transport import _LengthFraming, _RecvDelayLine, _SendDelayLine, _SocketChannel
 
 
 def _writer(sock, n, interval=0.0, size=16):
@@ -145,3 +145,12 @@ def test_delay_backend_is_realised_in_process():
 
     cfg = NetworkModelCfg(mode="delay", distribution=ConstantDist(value_ms=60.0))
     assert build_network_model(cfg).sample_delay_s() == pytest.approx(0.06)
+
+
+def test_send_delay_line_stop_delivers_pending_reply():
+    sent = []
+    wire = type("Wire", (), {"send_frame": lambda self, p: sent.append(p)})()
+    line = _SendDelayLine(wire, SampledNetworkModel(_Constant(100.0)))
+    line.send(b"brake")
+    line.stop()
+    assert sent == [b"brake"]

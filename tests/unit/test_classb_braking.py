@@ -1,4 +1,5 @@
 """Class B braking app: trigger rule, one-frame-in-flight sender, JPEG framing, config."""
+import time
 from pathlib import Path
 from queue import Queue
 from types import SimpleNamespace
@@ -43,9 +44,9 @@ def test_sender_keeps_one_frame_in_flight():
 
 def test_reply_frees_the_sender():
     app = object.__new__(ClassBClientApp)
-    app._in_flight, app._replies = 3, Queue()
+    app._in_flight, app._replies, app._sent_at, app._rtts = 3, Queue(), time.time(), []
     app._on_reply({"brake": False, "frame_id": 3})
-    assert app._in_flight is None and app._replies.empty()
+    assert app._in_flight is None and app._replies.empty() and len(app._rtts) == 1
     app._on_reply({"brake": True, "frame_id": 4})
     assert app._replies.get_nowait()["frame_id"] == 4
 
@@ -62,3 +63,14 @@ def test_config_validates_with_class_b_params():
     cfg = build_config(load_config_data(str(CONFIG)))
     params = resolve_app_params(cfg)
     assert params.plugin == "braking_b" and params.trigger_k == 2 and params.jpeg_quality == 90
+
+
+def test_trace_scale_halves_an_rtt_trace(tmp_path):
+    import random
+
+    from cadet.core.network import _Trace
+
+    f = tmp_path / "rtt.txt"
+    f.write_text("20\n40\n")
+    t = _Trace(str(f), 0.5)
+    assert [t.sample_s(random.Random(0)) for _ in range(2)] == [0.01, 0.02]

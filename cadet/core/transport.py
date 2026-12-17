@@ -475,7 +475,9 @@ class _SendDelayLine:
         self._queue.put((release, payload))
 
     def stop(self) -> None:
+        """Stop after the queued messages have been transmitted (their delays served)."""
         self._queue.put((0.0, self._STOP))
+        self._thread.join()
 
 
 class FramedSocketTransport(Transport):

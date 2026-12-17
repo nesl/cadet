@@ -166,6 +166,10 @@ class Camera(_Strict):
     # Set: an RGB and depth pair at the ego mount instead of the RGB camera alone,
     # with the depth as raw bytes in the frame meta (as for ``static``).
     depth: bool = False
+    # How long the client loop waits for a camera frame before it iterates
+    # without one. The default is the original's; a shorter wait makes the
+    # control loop run faster than the camera.
+    poll_s: float = 0.2
 
 
 class Occluder(_Strict):
@@ -635,6 +639,11 @@ class TraceDist(_Strict):
 
     kind: Literal["trace"] = "trace"
     path: str
+    # Multiplies every value: 0.5 turns a round-trip trace into the one-way
+    # delay of each direction of a ``direction: both`` link.
+    scale: float = 1.0
+    # Start at an index drawn from the link's seeded stream, not at line 1.
+    random_start: bool = False
 
 
 Distribution = Annotated[

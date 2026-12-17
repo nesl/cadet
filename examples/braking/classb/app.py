@@ -117,12 +117,20 @@ class ClassBClientApp(BrakingClientApp):
         super().__init__(config, run_id, rep, csv_path, logger)
         self._in_flight = None
         self._obstacle_y = None
+        self._loops = 0
+        self._sent_at = None
+        self._rtts = []
 
     def setup(self, ctx) -> None:
         super().setup(ctx)
         self._obstacle_y = self.source.obstacle_location().y   # static; read before the brake removes it
 
+    def translate_action(self, frame, reply, ctx) -> None:
+        self._loops += 1
+        super().translate_action(frame, reply, ctx)
+
     def _on_reply(self, cmd: dict) -> None:
+        self._rtts.append(time.time() - self._sent_at)
         self._in_flight = None
         super()._on_reply(cmd)
 
@@ -139,11 +147,14 @@ class ClassBClientApp(BrakingClientApp):
     def process_frame(self, frame, ctx) -> bytes:
         payload = super().process_frame(frame, ctx)
         self._in_flight = self._cur_fid
+        self._sent_at = time.time()
         return payload
 
     def finish(self, ctx) -> None:
         super().finish(ctx)
         s = self.metrics.summary()
+        self._log("[client] control loop {:.1f} Hz, frame round trip p50 {:.1f} ms (n={})".format(
+            self._loops / (time.time() - self._start), 1000 * float(np.median(self._rtts)), len(self._rtts)))
         if s["brake_loc"] is not None:
             self._log("[client] brake received {:.1f} m from the obstacle centre".format(
                 s["brake_loc"][1] - self._obstacle_y))

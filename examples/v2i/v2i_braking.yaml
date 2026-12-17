@@ -48,12 +48,12 @@ source:
   weather: clear          # clear | light | high (passed to the scenario as CADET_V2I_WEATHER)
 
   carla:
-    image: carlasim/carla:0.9.10.1
+    image: carlasim/carla:0.9.15
     gpu_index: 1
     quality: Low
     offscreen: true
     client_egg:
-      name: carla-0.9.10-py3.7-linux-x86_64.egg
+      name: carla-0.9.15-py3.7-linux-x86_64.egg
     port: 2000
     timeout: 10
 models:

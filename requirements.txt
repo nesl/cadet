@@ -1,4 +1,4 @@
-# CADET direct dependencies (pinned). Python 3.8, CARLA 0.9.10.
+# CADET direct dependencies (pinned). Python 3.8, CARLA 0.9.15.
 #
 # This is the unified environment: one venv runs the whole pipeline AND the YOLO
 # detection path (torch 2.4.1). The exact resolved set is in
@@ -53,7 +53,7 @@ psutil==7.2.2
 #   lapsolver==1.1.0
 
 # --- non-pip dependencies (install separately; not on PyPI) ---
-#   carla                                -> CARLA 0.9.10 PythonAPI egg (on PYTHONPATH)
+#   carla                                -> CARLA 0.9.15 PythonAPI egg (on PYTHONPATH)
 #   agents.navigation.global_route_planner[_dao]  -> ships with the CARLA PythonAPI
 #   sort.sort                            -> SORT repo (dependencies/sort)
 #   dependencies.nanonets_object_tracking.deepsort -> DeepSORT repo (optional)

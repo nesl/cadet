@@ -1,4 +1,4 @@
-# CADET unified image: the whole pipeline + the CARLA 0.9.10 client, in one env.
+# CADET unified image: the whole pipeline + the CARLA 0.9.15 client, in one env.
 #
 # This is a CARLA *client* image (it talks to a separate carla-sim container or a
 # remote simulator); it does not run the simulator itself. Build from the repo
@@ -34,7 +34,7 @@
 # stage, so nothing has to be staged by hand and a clean clone builds with no
 # preparation. CARLA_IMAGE is declared before the first FROM so it can be
 # substituted into one; it is the same image sim.carla.image pins as the server.
-ARG CARLA_IMAGE=carlasim/carla:0.9.10.1
+ARG CARLA_IMAGE=carlasim/carla:0.9.15
 FROM ${CARLA_IMAGE} AS carla
 
 # The docker *client*, fetched in a stage of its own so that neither curl nor
@@ -172,7 +172,7 @@ RUN if [ "$INSTALL_ML" = "1" ]; then \
 # same whichever image hosts it.
 RUN if [ "$INSTALL_SIM" = "1" ]; then \
         python -m pip install --no-cache-dir \
-            py-trees==0.8.3 xmlschema==1.0.18 \
+            py-trees==0.8.3 xmlschema==1.0.18 simple-watchdog-timer antlr4-python3-runtime==4.10 graphviz \
             ephem==4.2.1 tabulate==0.9.0 psutil==7.2.2 six==1.14.0 \
             Shapely==1.7.0 \
             'networkx==3.1' ; \

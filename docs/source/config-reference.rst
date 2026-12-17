@@ -203,7 +203,7 @@ Source types
      -
    * - ``sync_mode``
      - bool
-     - ``True``
+     - ``False``
      -
    * - ``camera``
      - Camera

@@ -65,18 +65,6 @@ def get_world(host: str = "localhost", port: int = 2000, timeout: int = 10):
         raise Exception('Error importing CARLA.')
     return (client, world)
 
-def set_mode_fps(world, fps):
-    """Sets the simulator in synchronous mode.
-
-    Args:
-        world: A handle to the world running inside the simulator.
-        fps (:obj:`int`): Frames per second rate the simulation should tick at.
-    """
-    settings = world.get_settings()
-    settings.synchronous_mode = True
-    settings.fixed_delta_seconds = 1.0 / fps
-    world.apply_settings(settings)
-
 def get_map(host: str = "localhost", port: int = 2000, timeout: int = 10):
     """Get a handle to the CARLA map.
 

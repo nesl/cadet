@@ -172,7 +172,7 @@ Input from a running CARLA simulator (the only live backend today).
 | `kind` | one of {'carla'} | `carla` |  |
 | `carla` | CarlaSettings | (defaults) |  |
 | `fps` | int | `10` |  |
-| `sync_mode` | bool | `True` |  |
+| `sync_mode` | bool | `False` |  |
 | `camera` | Camera | (defaults) |  |
 | `scenario` | Scenario | (defaults) |  |
 | `weather` | one of {'clear', 'light', 'high'} (optional) | `None` |  |

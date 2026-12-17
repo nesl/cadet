@@ -62,7 +62,7 @@ IMPLEMENTED = {
     # the dataset-VLM example's stub config and unit tests run on; a manifest
     # path reads public data the example fetches without committing it.
     "source.kind": {"carla", "replay", "synthetic", "live", "dataset"},
-    "source.sync_mode": {True},  # async (free-running) execution not implemented
+    "source.sync_mode": {False},  # async world only; CADET never ticks the simulator
     # local runs a role as a host process; docker runs it in a per-node
     # container on a per-run network, verified by the lifecycle matrix (both
     # link backends, normal completion, the active limit, a killed server
@@ -324,8 +324,8 @@ def _requested(config: Config) -> List[Tuple[str, object, str]]:
     asked: List[Tuple[str, object, str]] = [
         ("source.kind={}".format(config.source.kind), config.source.kind, "source.kind"),
     ]
-    sync = getattr(config.source, "sync_mode", True)
-    asked.append(("source.sync_mode=false (async execution)", sync, "source.sync_mode"))
+    sync = getattr(config.source, "sync_mode", False)
+    asked.append(("source.sync_mode=true (synchronous execution)", sync, "source.sync_mode"))
     for node in config.nodes:
         asked.append(
             (

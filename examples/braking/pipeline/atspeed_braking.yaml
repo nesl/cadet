@@ -91,16 +91,16 @@ source:
       # carries ScenarioRunner's pinned dependencies; the tree above is
       # mounted into it. Built by docker/Dockerfile (INSTALL_SIM=1).
       image: cadet:dev
-      source_digest: 27dae4b3e9d3aff5
+      source_digest: e4c09df4d6cf2c5f
   weather: clear
 
   carla:
-    image: carlasim/carla:0.9.10.1
+    image: carlasim/carla:0.9.15
     gpu_index: 1            # the simulator owns GPU 1; the detector has GPU 0
     quality: Low
     offscreen: true
     client_egg:
-      name: carla-0.9.10-py3.7-linux-x86_64.egg
+      name: carla-0.9.15-py3.7-linux-x86_64.egg
     port: 2000
     timeout: 10
 models:

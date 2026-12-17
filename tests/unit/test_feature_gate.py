@@ -140,14 +140,14 @@ def test_planned_is_refused_even_with_the_opt_in():
     assert "(planned)" in missing[0], missing
 
 
-def test_async_source_is_planned_and_stays_refused():
+def test_sync_source_is_planned_and_stays_refused():
     # sync_mode is a CARLA-source field, so this uses the braking example rather
     # than overriding the synthetic one into a shape it does not have.
-    runs, _base = load_run_configs(str(BRAKING_CONFIG), ["source.sync_mode=false"])
+    runs, _base = load_run_configs(str(BRAKING_CONFIG), ["source.sync_mode=true"])
     missing = unimplemented_features(runs[0], allow_experimental=True)
     assert any("sync_mode" in m and "(planned)" in m for m in missing)
-    assert tier("source.sync_mode", False) == "planned"
-    assert tier("source.sync_mode", True) == "implemented"
+    assert tier("source.sync_mode", True) == "planned"
+    assert tier("source.sync_mode", False) == "implemented"
 
 
 def test_a_collector_with_no_implementation_stays_refused():

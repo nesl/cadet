@@ -1,8 +1,8 @@
 # Recorded environment
 
 - Python (both envs): 3.8.10
-- CARLA: 0.9.10 PythonAPI egg (carla-0.9.10-py3.7-linux-x86_64.egg)
-  under dependencies/CARLA_0.9.10.1/PythonAPI/carla/dist/
+- CARLA: 0.9.15 PythonAPI egg (carla-0.9.15-py3.7-linux-x86_64.egg)
+  under dependencies/CARLA_0.9.15/PythonAPI/carla/dist/
 
 ## Unified environment (current target)
 - `requirements.lock.txt` — the full pinned set for a single venv that runs the

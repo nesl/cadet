@@ -679,7 +679,7 @@ class BrakingApp(AppPlugin):
                 argv=argv,
                 env=env or None,
                 readiness_marker=marker,
-                readiness_timeout_s=float(os.environ.get("CADET_SR_TIMEOUT", "120")),
+                readiness_timeout_s=float(os.environ.get("CADET_SR_TIMEOUT", "300")),
             )
         ]
 

@@ -128,13 +128,15 @@ def scenario_container(run_id: str) -> str:
 def carla_command(carla) -> List[str]:
     """Return the CARLA server command line for this config.
 
-    Ported from the arrangement the hand-started simulator uses: offscreen
-    rendering with OpenGL, no sound, and an explicit RPC port. Offscreen is not
+    Offscreen rendering (``-RenderOffScreen``, the 0.9.15 way; ``-opengl`` with an
+    SDL offscreen driver exits at start), no sound, and an explicit RPC port. Offscreen is not
     optional in practice - there is no display in a container, and a server that
     tries to open one fails in a way that reads as a timeout rather than as a
     missing display.
     """
-    argv = ["./CarlaUE4.sh", "-opengl", "-nosound"]
+    argv = ["./CarlaUE4.sh", "-nosound"]
+    if carla.offscreen:
+        argv.append("-RenderOffScreen")
     argv.append("-quality-level={}".format(carla.quality))
     argv.append("-carla-rpc-port={}".format(carla.port))
     return argv
@@ -249,8 +251,7 @@ class SimSide:
             # when it is 0.
             argv += ["--gpus", "device={}".format(carla.gpu_index)]
             argv += ["-e", "CUDA_VISIBLE_DEVICES={}".format(CONTAINER_GPU_INDEX)]
-        if carla.offscreen:
-            argv += ["-e", "SDL_VIDEODRIVER=offscreen"]
+        argv += ["-e", "NVIDIA_DRIVER_CAPABILITIES=all"]
         argv.append(carla.image)
         argv += ["/bin/bash", "-c", " ".join(carla_command(carla))]
 
@@ -378,9 +379,9 @@ class SimSide:
         return result.returncode == 0 and result.stdout.strip() == self.network
 
     def wait_ready(self, timeout_s: float = CARLA_READY_TIMEOUT_S) -> bool:
-        """Block until the CARLA server accepts a connection on its RPC port.
+        """Block until the CARLA server listens on its RPC port.
 
-        Readiness is a TCP accept rather than a log line: CARLA's startup output
+        Readiness is a TCP accept, made inside the container, rather than a log line: CARLA's startup output
         varies between builds, and what the client actually needs is a server
         that will answer. The container is polled too, so a server that dies
         during startup fails immediately instead of waiting out the timeout -
@@ -395,7 +396,7 @@ class SimSide:
                 self._detail = "carla container exited during startup"
                 self.log("[orch] {}; see docker logs {}".format(self._detail, self.carla_name))
                 return False
-            if port_open("127.0.0.1", port):
+            if self.server_listening(port):
                 self._state = "running"
                 self.log("[orch] carla ready on rpc {}".format(port))
                 return True
@@ -435,6 +436,21 @@ class SimSide:
         return {"state": self._state, "removed": removed, "detail": self._detail}
 
     # -- introspection -------------------------------------------------------
+    def server_listening(self, port: int) -> bool:
+        """True if the CARLA server inside its container is listening on ``port``.
+
+        Asked from inside the container's own namespace. The published port
+        accepts a connection from the moment the container starts, because the
+        docker proxy does, and a client that connects then (0.9.15 takes about
+        100 s to start listening) waits on a connection that never completes.
+        """
+        result = _docker(
+            ["exec", self.carla_name, "bash", "-c",
+             "exec 3<>/dev/tcp/127.0.0.1/{}".format(port)],
+            self.docker,
+        )
+        return result.returncode == 0
+
     def container_running(self, name: str) -> bool:
         """True if a container of this name exists and is running."""
         result = _docker(

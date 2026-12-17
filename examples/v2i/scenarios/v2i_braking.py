@@ -211,12 +211,12 @@ class V2IBrakingScenario(BasicScenario):
             carla.Location(x=EGO_SPAWN_X, y=EGO_SPAWN_Y, z=EGO_SPAWN_Z),
             carla.Rotation(pitch=0.0, yaw=EGO_SPAWN_YAW, roll=0.0)
         )
-        self.ego = CarlaDataProvider.request_new_actor(f"vehicle.{VEHICLE_NAME}", ego_spawn)
+        self.ego = CarlaDataProvider.request_new_actor(f"vehicle.{VEHICLE_NAME}", ego_spawn, rolename="hero")
         if self.ego is None:
             # small nudge retry to avoid overlaps
             ego_spawn.location.x += 0.3
             ego_spawn.location.y += 0.3
-            self.ego = CarlaDataProvider.request_new_actor(f"vehicle.{VEHICLE_NAME}", ego_spawn)
+            self.ego = CarlaDataProvider.request_new_actor(f"vehicle.{VEHICLE_NAME}", ego_spawn, rolename="hero")
         assert self.ego is not None, "Failed to spawn ego vehicle"
         self.ego.set_autopilot(False)
 

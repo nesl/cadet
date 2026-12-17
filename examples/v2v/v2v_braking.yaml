@@ -38,12 +38,12 @@ source:
       # mounted into it. Built by docker/Dockerfile (INSTALL_SIM=1).
       image: cadet:dev
   carla:
-    image: carlasim/carla:0.9.10.1
+    image: carlasim/carla:0.9.15
     gpu_index: 1             # the simulator owns GPU 1; the detector has GPU 0
     quality: Low
     offscreen: true
     client_egg:
-      name: carla-0.9.10-py3.7-linux-x86_64.egg
+      name: carla-0.9.15-py3.7-linux-x86_64.egg
     port: 2000
     timeout: 10
 models:

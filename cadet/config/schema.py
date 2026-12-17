@@ -311,9 +311,9 @@ class CarlaSource(_Strict):
     kind: Literal["carla"] = "carla"
     carla: CarlaSettings = Field(default_factory=CarlaSettings)
     fps: int = 10
-    # Synchronous mode: CADET ticks the simulator and blocks each frame. False is
-    # free-running (async) execution, planned but not implemented yet.
-    sync_mode: bool = True
+    # False: the simulator free-runs (async world) and CADET never ticks it. True
+    # (CADET ticks and blocks each frame) is planned, not implemented.
+    sync_mode: bool = False
     camera: Camera = Field(default_factory=Camera)
     scenario: Scenario = Field(default_factory=Scenario)
     weather: Optional[WeatherName] = None

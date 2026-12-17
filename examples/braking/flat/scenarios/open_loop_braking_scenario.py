@@ -101,7 +101,7 @@ class BrakingScenario(BasicScenario):
             carla.Location(x=-122.958664, y=adjusted_spawn_y, z=0.60),
             carla.Rotation(pitch=0.0, yaw=-90, roll=0.0))
 
-        self.ego_vehicle = CarlaDataProvider.request_new_actor(f'vehicle.{VEHICLE_NAME}', spawn_location)
+        self.ego_vehicle = CarlaDataProvider.request_new_actor(f'vehicle.{VEHICLE_NAME}', spawn_location, rolename="hero")
 
 
         # spawn_location = carla.Transform(

@@ -1,36 +1,15 @@
-# Class C notes: old-run corrections
-
-## Injected delay on the device tier in old Class C runs
-
-The old Class C runner applied the traced network delay to the device-to-Orin
-detector link. Rule: when `network` was not `none` and perception ran on the Orin,
-every frame was delayed by a trace sample before the send and again after the
-reply (the Orin detector class in `runners/sc/pipeline.py`, built in
-`runners/sc/servers.py` and given the trace). A device tier on a real
-link of about 0.8 ms therefore also carried the wifi or 5g delay. Cloud
-perception got the same trace on its own hop, so the delay did not depend on the
-placement.
-
-Affected old runs: 58 run directories with `orin_host` set and `network` in
-`wifi` or `5g` (30 wifi, 28 5g). Each has `orin_up` rows in `delays.csv`, which
-confirms the delay was applied. They are the `v3_*_dd_*`, `v3_*_dc_*` runs and the
-`st_*_orin`, `st_*_edge`, `sh_*` Orin and edge-rung runs with a network. The
-list is `old_runs_device_delay.csv` in the SSD archive folder. The old results
-are unchanged.
+# Class C notes
 
 ## Shared rule, all three classes
 
 | placement | injected delay |
 |---|---|
-| device | none (the real Orin link only) |
+| device | none (the real device link only) |
 | edge | replay of a measured wired-LAN ping trace |
 | cloud | `wifi`, `5g` or `public_cloud` trace, plus payload-size delay |
 
 The rule is set by the overlay files in `configs/placement/`, which the Class A,
-B and C configs extend. The edge trace is 1000 RTT samples (56 B ping, 5 per
-second, p50 0.65 ms, p99 0.74 ms, max 0.84 ms) between the simulator host and
-the Orin, recorded while other CPU work was running on the simulator host
-(load average about 4). Placement follows the Ch3 meaning: the first letter is
+B and C configs extend. Placement follows the Ch3 meaning: the first letter is
 where perception runs, the second where control runs (d device, c cloud), set
 independently, and the cloud network applies to whichever is remote. Edge is an
 extra placement for perception only.
@@ -106,15 +85,3 @@ most 2 crossings, within 10% in under 5 s). The loop leaves a steady offset of
 about 0.5 m/s at 10 m/s in the model, because the integral gain is small against
 drag; the outer gap integral absorbs it. The model is not CARLA, so the one short
 CARLA step run is still to do.
-
-## SUSPECT runs (kept on disk, not edited)
-
-Simulator time ran slower than wall time, so the wall-clock delays are
-compressed in simulator time. All three are below the 0.95 sim/wall limit and are
-not to be cited, averaged or recomputed from.
-
-| run | sim/wall | wall s | sim s |
-|---|---|---|---|
-| `sh_yolo11m_trt_orin_none_r0` | 0.37 | 113.9 | 42.0 |
-| `st_yolov8x_cloud_none_r1` | 0.56 | 75.3 | 42.0 |
-| `st_yolov8x_cloud_wifi_r0` | 0.78 | 53.2 | 42.0 |

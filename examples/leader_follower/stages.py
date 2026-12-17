@@ -23,8 +23,8 @@ from collections import deque
 
 import numpy as np
 
-from cadet.core import frames
 from examples.av_pipeline import params
+from examples.leader_follower import images
 from examples.av_pipeline.pipeline.control.controller import Controller
 from examples.av_pipeline.pipeline.detection.object_detection import ObjectDetector
 from examples.av_pipeline.pipeline.objects.frames import CameraFrame, DepthFrame
@@ -82,6 +82,13 @@ def unpack_waypoints(packed):
     return Waypoints(wps, deque(packed["speeds"]))
 
 
+def _boxes(obstacles):
+    """``id:xmin,ymin,xmax,ymax`` per obstacle, joined by ``;``."""
+    return ";".join("{}:{:.0f},{:.0f},{:.0f},{:.0f}".format(
+        o.id, o.bounding_box_2D.x_min, o.bounding_box_2D.y_min, o.bounding_box_2D.x_max, o.bounding_box_2D.y_max)
+        for o in obstacles)
+
+
 def _num(value):
     return None if value is None else float(value)
 
@@ -99,29 +106,41 @@ class Perception:
             Transform(Location(1.3, 0.0, 1.8), Rotation(pitch=-15)), params.camera_fov)
 
     def run(self, msg):
-        """``msg``: ``{frame_id, sim_time, rgb_jpeg, depth_png, pose}`` (see the client)."""
+        """``msg``: ``{frame_id, sim_time, pose}`` and the frame as ``rgb`` and ``depth_raw``, or ``rgb_jpeg`` and ``depth_png``."""
         t0 = time.time()
         pose = pose_of(msg["pose"])
-        frame = CameraFrame(np.ascontiguousarray(frames.decode_rgb(msg["rgb_jpeg"])[:, :, ::-1]), "BGR")
-        depth = DepthFrame(frames.decode_depth(msg["depth_png"]) / frames.FAR_PLANE_M, self._depth_setup)
+        if "rgb_jpeg" in msg:
+            rgb, depth_norm = images.decode(msg["rgb_jpeg"], msg["depth_png"])
+            depth = DepthFrame(depth_norm, self._depth_setup)
+        else:
+            rgb = msg["rgb"]
+            depth = DepthFrame.from_simulator_frame(
+                SimpleNamespace(raw_data=msg["depth_raw"], height=rgb.shape[0], width=rgb.shape[1]), self._depth_setup)
+        frame = CameraFrame(np.ascontiguousarray(rgb[:, :, ::-1]), "BGR")
         timestamp = msg["frame_id"]
-        info = {"sim_time": msg["sim_time"]}
+        info = {"sim_time": msg["sim_time"], "depth_ms": (time.time() - t0) * 1000}
         td = time.time()
         timestamp, obstacles, _ = self.detector.get_obstacles(timestamp, frame)
         info["infer_ms"] = (time.time() - td) * 1000
         timestamp, tracked, info["tracker_ms"] = self.tracker.get_tracked_obstacles(timestamp, frame, obstacles)
         trajectories, predictions, waypoints = [], [], None
         info["perceived_gap"] = None
+        th = time.time()
         if tracked:
             timestamp, trajectories = self.history.get_location_history(timestamp, pose, depth, tracked)
             if trajectories:
                 location = trajectories[0].obstacle.transform.location
                 info["perceived_gap"] = pose.transform.location.distance(location) - params.ego_half_length
+        info["history_ms"] = (time.time() - th) * 1000
+        tp = time.time()
         if trajectories:
             predictions, _ = get_predictions(ObstacleTrajectoriesMessage(trajectories))
+        info["predict_ms"] = (time.time() - tp) * 1000
         if predictions:
             waypoints, info["planner_ms"] = self.planner.get_waypoints(timestamp, pose, predictions)
         info["n_dets"], info["n_tracks"] = len(obstacles), len(tracked)
+        info["detections"] = _boxes(obstacles)
+        info["tracks"] = _boxes(tracked)
         info["perception_ms"] = (time.time() - t0) * 1000
         return {"kind": "plan", "frame_id": msg["frame_id"], "sim_time": msg["sim_time"],
                 "pose": msg["pose"], "waypoints": waypoints, "info": info}

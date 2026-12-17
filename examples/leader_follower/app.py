@@ -33,7 +33,6 @@ import json
 import math
 import os
 import time
-import types
 from queue import Empty, Queue
 from threading import Thread
 from typing import Any, Dict, List, Optional
@@ -42,7 +41,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from typing_extensions import Literal
 
 from cadet.config.schema import Spawn
-from cadet.core import frames
 from cadet.core.apps import AppPlugin, register_app
 from cadet.core.codec import decode as wire_decode
 from cadet.core.codec import encode as wire_encode
@@ -93,7 +91,10 @@ class FollowParams(_Strict):
     leader_profile: List[Dict[str, Any]] = Field(default_factory=_ch3_leader)
     max_sim_s: float = 34.0  # the run ends this long (simulation time) after the profile starts
     max_wall_s: float = 300.0
-    jpeg_quality: int = 90  # RGB JPEG quality on the wire
+    # How a frame crosses a link: the raw arrays (the wire codec zlib-compresses them, as Ch3 did),
+    # or a JPEG and a 16-bit PNG depth (examples.leader_follower.images).
+    frame_encoding: Literal["zlib", "jpeg"] = "zlib"
+    jpeg_quality: int = 90
     # Overrides of examples.av_pipeline.params (controller_type, gap_law, gap_d0, ...).
     ch3: Dict[str, Any] = Field(default_factory=lambda: {"stop_for_vehicles": True})
     # Per node: its detector and its own overrides (tracker_type, controller_type). A node
@@ -162,7 +163,9 @@ class FollowServerApp:
         return wire_encode(msg)
 
     def handle(self, payload: bytes, ctx=None) -> Optional[bytes]:
+        t_in = t0 = time.time()
         msg = wire_decode(payload)
+        decode_ms = (time.time() - t0) * 1000.0
         out = self._run(msg)
         if out["kind"] != "control" and self._tier == "device":
             if self._cloud is None:
@@ -172,6 +175,8 @@ class FollowServerApp:
             self._cloud.send(payload if out is msg else self._on_wire(out, PLAN_WAYPOINTS))
             out = self._run(wire_decode(self._cloud.recv()))
             out["info"]["cloud_ms"] = (time.time() - t0) * 1000.0
+        out["info"][self._tier + "_decode_ms"] = decode_ms
+        out["info"][self._tier + "_handle_ms"] = (time.time() - t_in) * 1000.0
         return self._on_wire(out)
 
     def stop_after_reply(self) -> bool:
@@ -200,6 +205,9 @@ FRAME_FIELDS = [
     "gap_error_m", "ego_speed_mps", "leader_speed_mps", "v_ref", "v_lead_est", "throttle",
     "steer", "brake", "n_dets", "n_tracks", "infer_ms", "tracker_ms", "planner_ms", "perception_ms",
     "control_ms", "perception_tier", "control_tier", "cloud_ms",
+    "capture_to_send_ms", "encode_ms", "depth_ms", "history_ms", "predict_ms",
+    "device_decode_ms", "device_handle_ms", "cloud_decode_ms", "cloud_handle_ms",
+    "detections", "tracks",
 ]
 TRACE_FIELDS = ["frame", "sim_time", "ego_x", "ego_y", "ego_yaw", "ego_speed",
                 "leader_x", "leader_y", "leader_speed", "gap_m"]
@@ -292,22 +300,22 @@ class FollowClientApp:
             "gt_gap_m": bumper_gap(gt[0], gt[1], *self._extents) if gt else None,
             "ego_speed_mps": pose[4], "leader_speed_mps": gt[2] if gt else None,
         }
-        payload = wire_encode({
-            "kind": "frame", "frame_id": self._next_id, "sim_time": frame.meta["capture_sim"],
-            "rgb_jpeg": frames.encode_rgb(frame.image, self.params.jpeg_quality),
-            "depth_png": frames.encode_depth(self._depth_m(frame)), "pose": tuple(pose),
-        })
-        self._rows[self._next_id]["payload_bytes"] = len(payload)
+        t_enc = time.time()
+        message = {"kind": "frame", "frame_id": self._next_id, "sim_time": frame.meta["capture_sim"],
+                   "pose": tuple(pose)}
+        if self.params.frame_encoding == "jpeg":
+            from examples.leader_follower import images
+
+            height, width = frame.image.shape[:2]
+            message["rgb_jpeg"], message["depth_png"] = images.encode(
+                frame.image, images.depth_normalised(frame.meta["depth_raw"], height, width), self.params.jpeg_quality)
+        else:
+            message.update(rgb=frame.image, depth_raw=frame.meta["depth_raw"])
+        payload = wire_encode(message)
+        self._rows[self._next_id].update(
+            payload_bytes=len(payload), encode_ms=(time.time() - t_enc) * 1000,
+            capture_to_send_ms=(t_enc - frame.meta["capture_time"]) * 1000)
         return payload
-
-    @staticmethod
-    def _depth_m(frame):
-        """The frame's CARLA depth image as metres."""
-        from examples.av_pipeline.pipeline.objects.frames import DepthFrame
-
-        height, width = frame.image.shape[:2]
-        simulator_frame = types.SimpleNamespace(raw_data=frame.meta["depth_raw"], height=height, width=width)
-        return DepthFrame.from_simulator_frame(simulator_frame, None).frame * frames.FAR_PLANE_M
 
     def on_frame_sent(self, frame, ctx) -> None:
         self._next_id += 1
@@ -331,7 +339,9 @@ class FollowClientApp:
             "throttle": reply["throttle"], "steer": reply["steer"], "brake": reply["brake"],
             **{k: info.get(k) for k in ("v_ref", "v_lead_est", "n_dets", "n_tracks", "infer_ms", "tracker_ms",
                                         "planner_ms", "perception_ms", "control_ms", "perception_tier",
-                                        "control_tier", "cloud_ms")},
+                                        "control_tier", "cloud_ms", "depth_ms", "history_ms", "predict_ms",
+                                        "device_decode_ms", "device_handle_ms", "cloud_decode_ms",
+                                        "cloud_handle_ms", "detections", "tracks")},
         })
         self._in_flight = None
 

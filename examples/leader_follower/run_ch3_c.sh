@@ -10,6 +10,7 @@
 # CADET source and libraries under ~/w13, see docs of this example); the cloud tier
 # is a local process on the GPU named by CH3_GPU. Environment:
 #   ORIN_HOST, ORIN_USER   the device machine (the caller sources its own settings)
+#   CH3_TAG                suffix for the run name, to tell a variant from the base cell
 #   CLASPR_SSD            fast scratch disk root (defaults build on it)
 #   CH3_ROOT               scratch tree: deps/ (DeepSORT), ssh/ (config, ctl/ master socket)
 #   CH3_MODELS             directory holding yolov8s.pt, yolov8x.pt
@@ -47,18 +48,17 @@ drop_carla() { docker ps -aq --filter publish="$port" | xargs -r docker rm -f >/
 trap drop_carla EXIT
 drop_carla
 
-name=ch3_c_${combo}_r${rep}
+name=ch3_c_${combo}${CH3_TAG:-}_r${rep}
 cd "$repo"
 rc=0
 rm -rf "outputs/$name"
 scripts/cadet run examples/leader_follower/ch3_c.yaml --app-module examples.leader_follower.app \
     --rep "$rep" --model-dir "${CH3_MODELS:-$CLASPR_SSD/claspr_models}" \
-    --set experiment.name="$name" --set experiment.seed="$rep" \
     --set source.carla.port="$port" --set source.carla.gpu_index=0 --set source.scenario.runner.image="$CADET_IMAGE" \
     --set nodes.1.launcher=ssh_venv --set nodes.1.host="$ORIN_HOST" --set nodes.1.user="$ORIN_USER" \
     --set nodes.1.venv="/home/$ORIN_USER/w13/w13_venv" --set nodes.2.host="$here" --set nodes.2.gpu_index=0 \
     --set app.params.placement.perception=$perception --set app.params.placement.control=$control \
-    "$@" || rc=$?
+    "$@" --set experiment.name="$name" --set experiment.seed="$rep" || rc=$?
 mkdir -p "$out"
 cp -r outputs/"$name"/leader_follower/* "$out"/ 2>/dev/null || true
 exit $rc

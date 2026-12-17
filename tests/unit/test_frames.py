@@ -1,7 +1,6 @@
 """RGB JPEG and 16-bit PNG depth: round trip, and the payload is far below the raw arrays."""
 
 import numpy as np
-import pytest
 
 from cadet.core import frames
 

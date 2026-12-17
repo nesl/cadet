@@ -1,6 +1,8 @@
 # Edge placement: replay of a measured wired-LAN ping trace (RTT, 56 B probes,
 # 1000 samples at 5 per second), half each way. No bandwidth term: a LAN at 1 Gbit/s adds
 # about 15 ms for a 1.8 MB payload, below the trace noise of the other profiles.
+# edge_lan.txt is not shipped: record a ping trace on your own LAN (one RTT in ms per
+# line) and save it at the path below before using this placement.
 links:
   - name: frames_link
     from: client

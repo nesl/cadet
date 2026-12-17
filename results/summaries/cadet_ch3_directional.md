@@ -34,15 +34,15 @@ Likely cause of the reversal for C1/C3/C5: in this port the device tier's YOLOv8
 
 ### Configs used
 
-- Scenes and apps as on carla-0.9.15 (W6 Class B commits `fd060bd`, `1478e02` cherry-picked; surveillance app `e047b4e`), raw depth bytes for A, JPEG q90 for B. No payload-aware delay, no 5G traces, no re-encoding changes.
-- A: static roadside RGB+depth camera, target at 10 m/s from 140 m, run ends at 10 m; speed from a 10-position fit. cloud = YOLO11x .pt on the A6000 with constant 22 ms RTT; edge = YOLO11l TensorRT FP16 engine (`yolo11l_fp16_a6000.engine`, 480x640) on the A6000, no added delay; device = YOLO11n .pt on orin3 reached over the lab wire, no added delay.
-- B: camera 10 fps, static obstacle about 300 m ahead (CARLA car), vehicles audi.tt, carlamotors.carlacola, kawasaki.ninja at 20/40/60 mph. device = YOLO11m .pt on orin3; cloud = YOLO11x .pt on the A6000 at 22 ms RTT; tail = same at 60 ms RTT. Rate-aware trigger (k=2, 0.5 s window), control local at about 50 Hz (logged: 50.6 +- 0.4 Hz device, 50.8 +- 0.4 cloud, 51.5 +- 0.4 tail), brake-to-stop about 27 m as in stored Ch3.
-- Seeds 1..5 per cell. Quality Epic, as the W6 smoke runs (Low did not produce camera frames in B).
+- Scenes and apps as on carla-0.9.15 (Class B commits `fd060bd`, `1478e02` cherry-picked; surveillance app `e047b4e`), raw depth bytes for A, JPEG q90 for B. No payload-aware delay, no 5G traces, no re-encoding changes.
+- A: static roadside RGB+depth camera, target at 10 m/s from 140 m, run ends at 10 m; speed from a 10-position fit. cloud = YOLO11x .pt on the A6000 with constant 22 ms RTT; edge = YOLO11l TensorRT FP16 engine (`yolo11l_fp16_a6000.engine`, 480x640) on the A6000, no added delay; device = YOLO11n .pt on the Orin reached over the lab wire, no added delay.
+- B: camera 10 fps, static obstacle about 300 m ahead (CARLA car), vehicles audi.tt, carlamotors.carlacola, kawasaki.ninja at 20/40/60 mph. device = YOLO11m .pt on the Orin; cloud = YOLO11x .pt on the A6000 at 22 ms RTT; tail = same at 60 ms RTT. Rate-aware trigger (k=2, 0.5 s window), control local at about 50 Hz (logged: 50.6 +- 0.4 Hz device, 50.8 +- 0.4 cloud, 51.5 +- 0.4 tail), brake-to-stop about 27 m as in stored Ch3.
+- Seeds 1..5 per cell. Quality Epic, as the Class B smoke runs (Low did not produce camera frames in B).
 - Grid run: A 3 tiers x 5; B baseline 18 cells x 5 = 90; tail 9 cells x 5 = 45; obstacle size at 40 mph (car, person, bike(motorcycle) x device, cloud) 6 cells x 5 = 30. 165 runs (A 15), 0 missing.
 
 ### Wall time
 
-Solo run: about 55 s (CARLA start about 16 to 20 s, active 13 to 19 s, teardown about 10 s, no model-load wait). Full grid 180 runs took about 4.5 h wall with the A6000 and orin3 locks shared with other jobs (about 1.5 min per run on average); one restart for a scenario container killed (code 137) in two runs, repeated.
+Solo run: about 55 s (CARLA start about 16 to 20 s, active 13 to 19 s, teardown about 10 s, no model-load wait). Full grid 180 runs took about 4.5 h wall with the A6000 and Orin locks shared with other jobs (about 1.5 min per run on average); one restart for a scenario container killed (code 137) in two runs, repeated.
 
 ### Per-tier inference times (server-side, mean per request, from `server_metrics`)
 
@@ -74,7 +74,7 @@ A: about 67 to 68 per run of about 135 camera ticks (one frame at a time, 0.28 s
 - Loop rate 4.9-5.6 Hz in the main cells against Ch3's 10 Hz camera. Setup difference.
 - Jerk is computed from ego speed resampled to 10 Hz and is not comparable to Ch3's reported value. Use it only for the ordering across cells.
 - DeepSORT code and parameters are identical to CLASPR's. The only substitute is `scipy.optimize.linear_sum_assignment` for lapsolver (no Python 3.8 wheel).
-- Locks: the A6000 job at priority 4, Orin lock held per run. Lock order was changed mid-grid from A6000-outer to Orin-outer to match W12 after a lock deadlock; no result changes.
+- Locks: the A6000 job at priority 4, Orin lock held per run. Lock order was changed mid-grid from A6000-outer to Orin-outer to match the A and B grid after a lock deadlock; no result changes.
 
 ### Results (mean +/- sd over runs; gap error = RMS against 15 m, metres)
 

@@ -14,7 +14,7 @@ Status: draft. This is a platform parity check, not a new experiment. Ch3 result
 - Loop rate 4.9-5.6 Hz in the main cells against Ch3's 10 Hz camera. Setup difference.
 - Jerk is computed from ego speed resampled to 10 Hz and is not comparable to Ch3's reported value. Use it only for the ordering across cells.
 - DeepSORT code and parameters are identical to CLASPR's. The only substitute is `scipy.optimize.linear_sum_assignment` for lapsolver (no Python 3.8 wheel).
-- Locks: the A6000 job at priority 4, Orin lock held per run. Lock order was changed mid-grid from A6000-outer to Orin-outer to match W12 after a lock deadlock; no result changes.
+- Locks: the A6000 job at priority 4, Orin lock held per run. Lock order was changed mid-grid from A6000-outer to Orin-outer to match the A and B grid after a lock deadlock; no result changes.
 
 ### Results (mean +/- sd over runs; gap error = RMS against 15 m, metres)
 
@@ -71,5 +71,5 @@ Round-trip time (p50) per combo: dd 105, dc 132, cd 109, cc 112 ms. Cloud hop (d
 
 ### Verified and inferred
 
-- Verified: every number above comes from the run files under `/mnt/ssd/claspr/cadet_ch3/C/` (sha256 in `class_c_manifest.sha256`).
+- Verified: every number above comes from the run files under the Class C run files (sha256 in `class_c_manifest.sha256`).
 - Inferred: the explanation for the C1/C3/C5 reversal and for the SORT/DeepSORT ratio (DeepSORT includes a GPU feature extractor).

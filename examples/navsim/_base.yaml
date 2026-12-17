@@ -1,0 +1,17 @@
+extends: ../../configs/base.yaml
+
+experiment: {name: navsim, app: navsim, repetitions: 1, seed: 0, max_active_s: 300.0}
+
+# path: the folder written by export_observations.py (override with --set source.path=...)
+source: {kind: dataset, task: planning, path: /data/navsim_cadet_in, fps: 2.0}
+
+models: {warmup: false}
+
+nodes:
+  - {name: replay, host: localhost, role: client, device: cpu}
+  - {name: server, host: 127.0.0.1, port: 15320, role: server, device: cpu}
+
+app:
+  plugin: navsim
+  params:
+    agent: constant_velocity

@@ -1,0 +1,14 @@
+extends: _base.yaml
+
+experiment: {name: navsim_constant_velocity, max_active_s: 300.0}
+
+links:
+  - name: uplink
+    from: replay
+    to: server
+    direction: both
+    network:
+      mode: delay
+      distribution: {kind: lognormal, p50_ms: 8.0, p99_ms: 25.0}
+      loss: 0.0
+      bandwidth_mbps: 24.0

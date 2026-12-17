@@ -389,8 +389,10 @@ class DatasetSource(_Strict):
 
     Yields one sample per frame, carrying both the input image and the sample's
     ground truth in the frame metadata, so a consumer can score a model's answer
-    against it. Two tasks are supported: ``vqa`` (image + question + answers) and
-    ``detection`` (image + ground-truth boxes).
+    against it. Three tasks are supported: ``vqa`` (image + question + answers),
+    ``detection`` (image + ground-truth boxes) and ``planning`` (one planner
+    observation per frame, scored after the run by the benchmark's own scorer;
+    it has no built-in set and needs ``path``).
 
     With ``path`` unset the source generates a small, deterministic, built-in
     sample set in process: no file, no download and no network, which is what the
@@ -400,7 +402,7 @@ class DatasetSource(_Strict):
     """
 
     kind: Literal["dataset"] = "dataset"
-    task: Literal["vqa", "detection"] = "vqa"
+    task: Literal["vqa", "detection", "planning"] = "vqa"
     # Directory holding the manifest and the images it names. None = the built-in
     # generated sample set (no files, no download).
     path: Optional[str] = None

@@ -38,7 +38,11 @@ from typing import Any, Dict, List, Optional
 from cadet.core.source import Frame, Source
 
 # Default manifest file name per task, inside ``source.path``.
-_MANIFEST_DEFAULT = {"vqa": "vqa_manifest.json", "detection": "detection_manifest.json"}
+_MANIFEST_DEFAULT = {
+    "vqa": "vqa_manifest.json",
+    "detection": "detection_manifest.json",
+    "planning": "planning_manifest.json",
+}
 
 # Geometry of a built-in generated image. Small, so a stub run stays in memory
 # and the wire payload is tiny; three channels so it looks like an RGB frame.
@@ -133,6 +137,8 @@ class DatasetSource(Source):
 
     def open(self) -> None:
         if self._path is None:
+            if self._task == "planning":
+                raise RuntimeError("the planning task has no built-in samples; set source.path")
             self._samples = built_in_samples(self._task, self._count)
             self._log(
                 "[dataset] built-in {} set: {} sample(s)".format(self._task, len(self._samples))
@@ -168,6 +174,8 @@ class DatasetSource(Source):
         if self._path is None:
             return _stub_image(int(sample.get("sample_id", self._emitted)))
         image_name = sample.get("image")
+        if not image_name and self._task == "planning":
+            return None
         if not image_name:
             raise RuntimeError("manifest sample {} names no image".format(sample.get("sample_id")))
         import cv2
@@ -201,6 +209,8 @@ class DatasetSource(Source):
             meta["question_id"] = sample.get("question_id")
             meta["answers"] = sample.get("answers") or []
             meta["multiple_choice_answer"] = sample.get("multiple_choice_answer")
+        elif self._task == "planning":
+            meta.update({k: v for k, v in sample.items() if k not in ("sample_id", "image")})
         else:
             meta["gt_boxes"] = sample.get("gt_boxes") or []
         self._emitted += 1

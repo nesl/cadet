@@ -468,12 +468,14 @@ def require_venv(machine, node):
     outputs tree, the config and the weights have been put on that machine, and
     an error that names neither the venv nor the install.
 
-    The Python version is part of the refusal and not a warning. This launcher
-    kind promises a version - :func:`cadet.core.launcher.role_python_version`
-    states it, and the simulator version check reasons from that statement
-    rather than from the venv - so a venv that is not that version makes the
-    check sound while its premise is false, which is the failure mode that
-    statement exists to prevent.
+    The Python version is part of the refusal and not a warning, for a client
+    node. This launcher kind promises a version -
+    :func:`cadet.core.launcher.role_python_version` states it, and the
+    simulator version check reasons from that statement rather than from the
+    venv - so a client venv that is not that version makes the check sound
+    while its premise is false, which is the failure mode that statement exists
+    to prevent. A server node never imports the egg, so its venv may be any
+    version CADET runs on.
     """
     if not node.venv:
         raise PlacementError(
@@ -496,7 +498,9 @@ def require_venv(machine, node):
                 VENV_INSTALL_COMMAND.format(python=wanted, venv=node.venv),
             )
         )
-    if facts["python"] != wanted:
+    # Only the role that opens the simulator loads the CARLA egg, so only a
+    # client node is held to the version the egg needs.
+    if node.role == "client" and facts["python"] != wanted:
         raise PlacementError(
             "the venv {} on {} runs python {}, and a role placed with the "
             "'ssh_venv' launcher is taken to run python {} - that is what the "

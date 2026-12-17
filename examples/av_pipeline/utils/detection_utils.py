@@ -579,7 +579,7 @@ def get_obstacle_locations(obstacles, depth_msg, ego_transform, camera_setup,
                         sample_points.append(sample_point)
             locations = depth_frame.get_pixel_locations(sample_points)
             # Choose the closest from the locations of the sampled points.
-            min_distance = np.infty
+            min_distance = np.inf
             closest_location = None
             for location in locations:
                 dist = location.distance(ego_transform.location)

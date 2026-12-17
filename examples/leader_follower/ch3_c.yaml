@@ -1,0 +1,65 @@
+# Class C of the Ch3 comparison: the leader-follower pipeline with the Ch3 tiers.
+#
+# Device: YOLOv8s + SORT + PID. Cloud: YOLOv8x + DeepSORT + MPC. Four placements, set with
+#   --set app.params.placement.perception=<device|cloud> --set app.params.placement.control=<device|cloud>
+# (dd, dc, cd, cc: the first letter is where perception runs, the second control).
+# The leader follows a fixed route and speed profile (launch to 10 m/s, cruise, slow to 5 m/s,
+# hold, speed up to 12 m/s); the ego keeps a 15 m gap at standstill plus 1.5 s of headway.
+# The cloud hop is a constant 22 ms round trip in delay mode (11 ms each way); the device
+# is reached over its own link, with no delay added. The device node runs on another machine
+# with `nodes.1.launcher=ssh_venv` and its venv, host and user set on the command line.
+extends: leader_follower.yaml
+
+experiment:
+  name: ch3_c
+
+source:
+  camera:
+    width: 920
+    height: 512
+
+models:
+  registry:
+    yolov8s:
+      per_device:
+        gpu: yolov8s.pt
+
+links:
+  - name: device_link
+    from: client
+    to: device
+    direction: both
+    network:
+      mode: none
+  - name: cloud_link
+    from: device
+    to: cloud
+    direction: both
+    network:
+      mode: delay
+      distribution: {kind: constant, value_ms: 11.0}
+      loss: 0.0
+
+app:
+  plugin: leader_follower
+  params:
+    ego_spawn: {x: 396.0, y: 308.0, z: 0.3, yaw: -90.0}
+    start_gap_m: 30.0
+    max_sim_s: 34.0
+    leader_profile:
+      - {name: launch, to: 10.0, accel: 3.0}
+      - {name: cruise, hold: 10.0}
+      - {name: decel, to: 5.0, accel: 1.5}
+      - {name: hold_low, hold: 8.0}
+      - {name: accel, to: 12.0, accel: 1.0}
+    ch3:
+      stop_for_vehicles: true
+      gap_law: true
+      gap_integral: true
+      gap_d0: 15.0
+      gap_h: 1.5
+      gap_kg: 0.6
+      gap_vcap: 15.0
+    tiers:
+      device: {model: yolov8s, ch3: {tracker_type: sort, controller_type: pid}}
+      cloud: {model: yolov8x, ch3: {tracker_type: deep_sort, controller_type: mpc}}

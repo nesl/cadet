@@ -15,12 +15,13 @@ from examples.av_pipeline.pipeline.objects.frames import DepthFrame, PointCloud
 from examples.av_pipeline.utils.logging import get_timestamp_logger
 
 camera_transform = Transform(Location(1.3, 0.0, 1.8), Rotation(pitch=-15))
-camera_setup = RGBCameraSetup('center_camera', params.camera_image_width, params.camera_image_height, camera_transform, params.camera_fov)
-depth_camera_setup = DepthCameraSetup('depth_center_camera', params.camera_image_width, params.camera_image_height, camera_transform, params.camera_fov)
 
 class ObstacleLocationHistory:
 
     def __init__(self):
+        # Built here, not at import, so a run that sets the image size in params first is honoured.
+        self._camera_setup = RGBCameraSetup('center_camera', params.camera_image_width, params.camera_image_height, camera_transform, params.camera_fov)
+        self._depth_camera_setup = DepthCameraSetup('depth_center_camera', params.camera_image_width, params.camera_image_height, camera_transform, params.camera_fov)
         self._obstacle_history = defaultdict(deque)
         self._timestamp_history = deque()
         self._timestamp_to_id = defaultdict(list)
@@ -65,7 +66,7 @@ class ObstacleLocationHistory:
         if isinstance(depth_frame, PointCloud):
             point_cloud = depth_frame
             # Get the position of the camera in world frame of reference.
-            transformed_camera_setup = copy.deepcopy(camera_setup)
+            transformed_camera_setup = copy.deepcopy(self._camera_setup)
             transformed_camera_setup.set_transform(
                 ego_transform * transformed_camera_setup.transform)
 
@@ -80,7 +81,7 @@ class ObstacleLocationHistory:
                     obstacles_with_location.append(obstacle)
             return obstacles_with_location
         elif isinstance(depth_frame, DepthFrame):
-            transformed_camera_setup = copy.deepcopy(depth_camera_setup)
+            transformed_camera_setup = copy.deepcopy(self._depth_camera_setup)
             transformed_camera_setup.set_transform(
                 ego_transform * transformed_camera_setup.transform)
             depth_frame.camera_setup = transformed_camera_setup
@@ -98,7 +99,7 @@ class ObstacleLocationHistory:
                             sample_points.append(sample_point)
                 locations = depth_frame.get_pixel_locations(sample_points)
                 # Choose the closest from the locations of the sampled points.
-                min_distance = np.infty
+                min_distance = np.inf
                 closest_location = None
                 for location in locations:
                     dist = location.distance(ego_transform.location)

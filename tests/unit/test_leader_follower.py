@@ -52,8 +52,8 @@ class _Stage:
     def run(self, msg):
         self.log.append((self.tier, self.kind))
         if self.kind == "perception":
-            return dict(msg, kind="plan", waypoints={"wps": [], "speeds": []})
-        return {"kind": "control", "frame_id": msg["frame_id"], "throttle": 1.0}
+            return dict(msg, kind="plan", waypoints={"wps": [], "speeds": []}, info={})
+        return {"kind": "control", "frame_id": msg["frame_id"], "throttle": 1.0, "info": dict(msg["info"])}
 
 
 class _Hop:
@@ -92,6 +92,14 @@ def test_each_stage_runs_on_its_node_and_the_command_comes_back(perception, cont
     reply = decode(nodes["device"].handle(encode({"kind": "frame", "frame_id": 7})))
     assert reply["kind"] == "control" and reply["frame_id"] == 7
     assert log == [(perception, "perception"), (control, "control")]
+    assert reply["info"]["perception_tier"] == perception and reply["info"]["control_tier"] == control
+    assert ("cloud_ms" in reply["info"]) == ("cloud" in (perception, control))
+
+
+def test_each_tier_can_name_its_own_detector_and_overrides():
+    p = FollowParams.model_validate({"plugin": "leader_follower", "tiers": {
+        "device": {"model": "yolov8s", "ch3": {"controller_type": "pid"}}, "cloud": {"model": "yolov8x"}}})
+    assert p.tiers["device"].model == "yolov8s" and p.tiers["cloud"].ch3 == {}
 
 
 def test_the_server_refuses_a_node_that_is_not_a_tier():

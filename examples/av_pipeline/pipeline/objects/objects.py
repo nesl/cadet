@@ -1716,7 +1716,7 @@ class Waypoints(object):
 
     def closest_waypoint(self, location: Location):
         """Finds the closest waypoint to the location."""
-        min_dist = np.infty
+        min_dist = np.inf
         min_index = 0
         for index, waypoint in enumerate(self.waypoints):
             dist = waypoint.location.distance(location)
@@ -3060,7 +3060,7 @@ class Lane(object):
         if self.is_on_lane(location):
             return Transform(location, Rotation())
         closest_transform = None
-        min_dist = np.infty
+        min_dist = np.inf
         for transform in self.left_markings:
             dist = transform.location.distance(location)
             if dist < min_dist:

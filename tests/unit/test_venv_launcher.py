@@ -373,9 +373,10 @@ def test_a_venv_without_cadet_in_it_is_a_separate_failure(tmp_path):
 
 # --- the refusals the placement makes from it ---------------------------
 class _Node:
-    def __init__(self, name="server", venv=VENV):
+    def __init__(self, name="server", venv=VENV, role="client"):
         self.name = name
         self.venv = venv
+        self.role = role
         self.launcher = "ssh_venv"
         self.host = "10.0.0.6"
         self.gpu_index = None
@@ -432,6 +433,12 @@ def test_a_venv_on_another_python_is_refused_rather_than_warned_about():
         require_venv(machine, _Node())
     assert "python 3.11" in str(err.value)
     assert wanted in str(err.value)
+
+
+def test_a_server_venv_may_run_another_python():
+    """Only the role that opens the simulator loads the egg, so only it is held to the version."""
+    machine = _FakeMachine(reply=_probe_reply(python="3.10"))
+    assert require_venv(machine, _Node(role="server"))["python"] == "3.10"
 
 
 def test_a_venv_that_can_run_a_role_is_accepted_and_described():

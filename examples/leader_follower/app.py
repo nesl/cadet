@@ -71,6 +71,13 @@ def _ch3_leader() -> List[Dict[str, Any]]:
             {"name": "stop", "to": 0.0, "accel": 1000.0}]
 
 
+class Tier(_Strict):
+    """What one node runs: its detector, and the pipeline parameters it sets over the common ones."""
+
+    model: str
+    ch3: Dict[str, Any] = Field(default_factory=dict)
+
+
 class FollowParams(_Strict):
     """Parameters for the leader-follower app."""
 
@@ -86,6 +93,9 @@ class FollowParams(_Strict):
     max_wall_s: float = 300.0
     # Overrides of examples.av_pipeline.params (controller_type, gap_law, gap_d0, ...).
     ch3: Dict[str, Any] = Field(default_factory=lambda: {"stop_for_vehicles": True})
+    # Per node: its detector and its own overrides (tracker_type, controller_type). A node
+    # with no entry runs ``models.model`` and the common overrides.
+    tiers: Dict[str, Tier] = Field(default_factory=dict)
 
 
 class FollowServerApp:
@@ -105,32 +115,38 @@ class FollowServerApp:
         from examples.leader_follower import stages
 
         place = self.params.placement
+        tier = self.params.tiers.get(self._tier)
         weights = None
         if place.perception == self._tier:
             res = ModelRegistry.from_config(self.cfg.models, device_for_models(self.cfg)).resolve(
-                self.cfg.models.model, self.search_dirs)
+                tier.model if tier else self.cfg.models.model, self.search_dirs)
             if res.path is None:
                 raise RuntimeError(
                     "model artifact {!r} not found under {}".format(res.artifact, self.search_dirs))
             weights = res.path
-        stages.configure(self.cfg, self.params.ch3, weights, torch_device_for(self.cfg))
+        stages.configure(self.cfg, dict(self.params.ch3, **(tier.ch3 if tier else {})), weights,
+                         torch_device_for(self.cfg))
         if weights is not None:
             self._perception = stages.Perception()
         if place.control == self._tier:
             self._control = stages.Control()
-        if self._tier == "device" and "cloud" in (place.perception, place.control):
-            node = next(n for n in self.cfg.nodes if n.name == self.params.cloud_node)
-            self._cloud = FramedSocketTransport.connect(
-                node.host, node.port, retry_s=CLOUD_CONNECT_RETRY_S,
-                protocol=self.cfg.transport.protocol, mode=self.cfg.transport.mode)
         self._log("[{}] perception={} control={}".format(
             self._tier, self._perception is not None, self._control is not None))
+
+    def _connect_cloud(self):
+        """The link to the cloud node, opened on the first frame: the cloud node starts after this one."""
+        node = next(n for n in self.cfg.nodes if n.name == self.params.cloud_node)
+        return FramedSocketTransport.connect(
+            node.host, node.port, retry_s=CLOUD_CONNECT_RETRY_S,
+            protocol=self.cfg.transport.protocol, mode=self.cfg.transport.mode)
 
     def _run(self, msg):
         if msg["kind"] == "frame" and self._perception is not None:
             msg = self._perception.run(msg)
+            msg["info"]["perception_tier"] = self._tier
         if msg["kind"] == "plan" and self._control is not None:
             msg = self._control.run(msg)
+            msg["info"]["control_tier"] = self._tier
         return msg
 
     @staticmethod
@@ -143,11 +159,17 @@ class FollowServerApp:
         return wire_encode(msg)
 
     def handle(self, payload: bytes, ctx=None) -> Optional[bytes]:
-        msg = self._run(wire_decode(payload))
-        if msg["kind"] != "control" and self._cloud is not None:
-            self._cloud.send(self._on_wire(msg, PLAN_WAYPOINTS))
-            msg = self._run(wire_decode(self._cloud.recv()))
-        return self._on_wire(msg)
+        msg = wire_decode(payload)
+        out = self._run(msg)
+        if out["kind"] != "control" and self._tier == "device":
+            if self._cloud is None:
+                self._cloud = self._connect_cloud()
+            t0 = time.time()
+            # A frame no stage here touched goes on as it came.
+            self._cloud.send(payload if out is msg else self._on_wire(out, PLAN_WAYPOINTS))
+            out = self._run(wire_decode(self._cloud.recv()))
+            out["info"]["cloud_ms"] = (time.time() - t0) * 1000.0
+        return self._on_wire(out)
 
     def stop_after_reply(self) -> bool:
         return False
@@ -173,7 +195,8 @@ def bumper_gap(ego, leader, ego_half_length, leader_extent):
 FRAME_FIELDS = [
     "frame_id", "capture_sim", "send_s", "reply_s", "rtt_ms", "payload_bytes", "gt_gap_m", "perceived_gap_m",
     "gap_error_m", "ego_speed_mps", "leader_speed_mps", "v_ref", "v_lead_est", "throttle",
-    "steer", "brake", "n_dets", "n_tracks", "infer_ms", "perception_ms", "control_ms",
+    "steer", "brake", "n_dets", "n_tracks", "infer_ms", "tracker_ms", "planner_ms", "perception_ms",
+    "control_ms", "perception_tier", "control_tier", "cloud_ms",
 ]
 TRACE_FIELDS = ["frame", "sim_time", "ego_x", "ego_y", "ego_yaw", "ego_speed",
                 "leader_x", "leader_y", "leader_speed", "gap_m"]
@@ -191,6 +214,7 @@ class FollowClientApp:
         self._rows: Dict[int, Dict[str, Any]] = {}
         self._in_flight = None
         self._next_id = 0
+        self._skipped = 0  # frames the camera offered while one was still in flight
         self._wall0 = None
         self._t_release = None  # simulation time the profile started
         self._done = False
@@ -244,7 +268,12 @@ class FollowClientApp:
                 self._done = True
 
     def should_transmit(self, ctx) -> bool:
-        return self._driver is not None and not self._done and self._in_flight is None
+        if self._driver is None or self._done:
+            return False
+        if self._in_flight is not None:
+            self._skipped += 1
+            return False
+        return True
 
     def process_frame(self, frame, ctx) -> bytes:
         number = frame.meta["frame"]
@@ -285,8 +314,9 @@ class FollowClientApp:
             "perceived_gap_m": perceived,
             "gap_error_m": None if perceived is None or row["gt_gap_m"] is None else perceived - row["gt_gap_m"],
             "throttle": reply["throttle"], "steer": reply["steer"], "brake": reply["brake"],
-            **{k: info.get(k) for k in ("v_ref", "v_lead_est", "n_dets", "n_tracks",
-                                        "infer_ms", "perception_ms", "control_ms")},
+            **{k: info.get(k) for k in ("v_ref", "v_lead_est", "n_dets", "n_tracks", "infer_ms", "tracker_ms",
+                                        "planner_ms", "perception_ms", "control_ms", "perception_tier",
+                                        "control_tier", "cloud_ms")},
         })
         self._in_flight = None
 
@@ -315,7 +345,8 @@ class FollowClientApp:
         gaps = [r["gap_m"] for r in trace]
         first = next((r for r in rows if r["n_dets"]), None)
         return {
-            "frames_sent": len(self._rows), "frames_answered": len(rows),
+            "frames_sent": len(self._rows), "frames_answered": len(rows), "frames_skipped": self._skipped,
+            "loop_hz": (len(rows) - 1) / (rows[-1]["reply_s"] - rows[0]["reply_s"]) if len(rows) > 1 else None,
             "first_detection_sim_s": first["capture_sim"] - self._t_release if first and self._t_release is not None else None,
             "gap_error_mean_abs_m": sum(errors) / len(errors) if errors else None,
             "min_gap_m": min(gaps) if gaps else None, "final_gap_m": gaps[-1] if gaps else None,

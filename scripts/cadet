@@ -32,6 +32,7 @@
 #     CADET_GPUS                  --gpus value (default all; empty disables).
 #     CADET_SCENARIO_RUNNER_DIR   host ScenarioRunner tree; mounted and passed.
 #     CADET_CARLA_PYTHONAPI_DIR   host CARLA PythonAPI tree; mounted and passed.
+#     CADET_DOCKER_ARGS           extra `docker run` arguments (mounts, -e).
 #     Any --model-dir argument is mounted at its own path, read-only.
 set -euo pipefail
 
@@ -113,5 +114,12 @@ for arg in "$@"; do
     fi
     prev=$arg
 done
+
+# Anything else a run needs mounted or set, as `docker run` arguments (a key, a
+# dependency tree). Split on spaces, so a path with a space cannot be named.
+if [ -n "${CADET_DOCKER_ARGS:-}" ]; then
+    read -r -a extra <<< "$CADET_DOCKER_ARGS"
+    args+=("${extra[@]}")
+fi
 
 exec docker run "${args[@]}" "$IMAGE" "$@"

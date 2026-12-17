@@ -148,8 +148,8 @@ def run_one(args, cls, cell, config, module, sets, orin, rep):
 
 def manifest(out):
     lines = []
-    for path in sorted(glob.glob(os.path.join(out, "*", "**", "*"), recursive=True)):
-        if os.path.isfile(path) and not path.endswith("manifest.sha256"):
+    for path in sorted(p for cls in ("A", "B") for p in glob.glob(os.path.join(out, cls, "**", "*"), recursive=True)):
+        if os.path.isfile(path):
             lines.append("{}  {}".format(hashlib.sha256(open(path, "rb").read()).hexdigest(), os.path.relpath(path, out)))
     with open(os.path.join(out, "manifest.sha256"), "w") as fh:
         fh.write("\n".join(lines) + "\n")

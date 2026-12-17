@@ -1,0 +1,86 @@
+# Leader-follower with a varying leader and the headway controller: an 80 s
+# closed loop with no standstill. The leader launches to 8 m/s, makes three hard
+# brakes (to 2, 3 and 3 m/s, at 5 to 6 m/s^2), smooth ramps in between, and a
+# 90 degree curve (radius about 9 m, 270 m along the route) taken at 5 m/s.
+# The ego starts on the x=396 straight at y=308, as the stress scenario did.
+#
+# Cells (sweep): placement (dd, dc, cd, cc: first letter perception, second
+# control, d device, c the remote node), the remote link's profile (edge, wifi,
+# 5g, public_cloud) and the model. dd has no remote hop, so its profile axis only
+# repeats it: run it once. The controller is set per run:
+#   --set app.params.ch3.controller_type=mpc
+# The 5g and public_cloud rows use the bandwidth fitted from the probe log, a
+# sensitivity setting; the published 5G series replaces the 5g row when set.
+# Or, for the delay-sensitive variant (gain 2 per second, no leader-speed
+# feedforward):  --set app.params.ch3.gap_kg=2.0 --set app.params.ch3.gap_ff=false
+extends: leader_follower.yaml
+
+experiment:
+  name: leader_follower_varying
+  max_active_s: 240.0
+
+app:
+  plugin: leader_follower
+  params:
+    ego_spawn: {x: 396.0, y: 308.0, z: 0.3, yaw: -90.0}
+    max_sim_s: 80.0
+    leader_profile:
+      - {name: launch, to: 8.0, accel: 1.5}
+      - {name: cruise, hold: 8.0}
+      - {name: brake1, to: 2.0, accel: 5.0}
+      - {name: accel1, to: 9.0, accel: 1.5}
+      - {name: cruise2, hold: 6.0}
+      - {name: decel, to: 6.0, accel: 1.0}
+      - {name: accel2, to: 10.0, accel: 1.0}
+      - {name: brake2, to: 3.0, accel: 6.0}
+      - {name: accel3, to: 5.0, accel: 1.0}
+      - {name: curve, hold: 16.0}
+      - {name: accel4, to: 11.0, accel: 1.0}
+      - {name: brake3, to: 3.0, accel: 6.0}
+      - {name: accel5, to: 8.0, accel: 1.5}
+      - {name: cruise3, hold: 6.0}
+      - {name: decel2, to: 4.0, accel: 1.0}
+      - {name: accel6, to: 9.0, accel: 1.0}
+      - {name: hold, hold: 5.0}
+    ch3:
+      stop_for_vehicles: true
+      controller_type: pid
+      gap_law: true
+      gap_integral: true
+      gap_d0: 5.0   # m, target gap at standstill (user decision)
+      gap_h: 1.0    # s
+
+models:
+  model: yolov8x
+  registry:
+    yolov8s: {per_device: {gpu: yolov8s.pt}}
+    yolov8x: {per_device: {gpu: yolov8x.pt}}
+
+links:
+  - name: device_link
+    from: client
+    to: device
+    direction: both
+    network: {mode: none}
+  - name: cloud_link
+    from: device
+    to: cloud
+    direction: both
+    network:
+      mode: delay
+      distribution: {kind: trace, path: configs/network/traces/edge_lan.txt, scale: 0.5, random_start: true}
+      loss: 0.0
+
+sweep:
+  axes:
+    app.params.placement:
+      - {perception: device, control: device}
+      - {perception: device, control: cloud}
+      - {perception: cloud, control: device}
+      - {perception: cloud, control: cloud}
+    links.1.network:
+      - {mode: delay, distribution: {kind: trace, path: configs/network/traces/edge_lan.txt, scale: 0.5, random_start: true}, loss: 0.0}
+      - {mode: delay, distribution: {kind: trace, path: configs/network/traces/wifi.txt, scale: 0.5, random_start: true}, bandwidth_mbps: 11.478, reference_bytes: 20480, loss: 0.0}
+      - {mode: delay, distribution: {kind: trace, path: configs/network/traces/5g.txt, scale: 0.5, random_start: true}, bandwidth_mbps: 0.526, reference_bytes: 20480, loss: 0.0}
+      - {mode: delay, distribution: {kind: trace, path: configs/network/traces/public_cloud.txt, scale: 0.5, random_start: true}, bandwidth_mbps: 0.526, reference_bytes: 20480, loss: 0.0}
+    models.model: [yolov8s, yolov8x]

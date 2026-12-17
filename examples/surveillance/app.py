@@ -36,6 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from typing_extensions import Literal
 
 from cadet.core.apps import AppPlugin, register_app
+from cadet.core import frames
 from cadet.core.codec import decode as wire_decode
 from cadet.core.codec import encode as wire_encode
 from cadet.core.model_registry import ModelRegistry, device_for_models, torch_device_for
@@ -64,6 +65,7 @@ class SurveillanceParams(_Strict):
     confirm_frames: int = 3  # consecutive matched replies for a confirmed detection
     central_frac: float = 0.2  # central share of a box whose median depth is used
     window: int = 10  # positions in the speed fit
+    jpeg_quality: int = 90  # RGB JPEG quality on the wire
     imgsz: List[int] = Field(default_factory=lambda: [480, 640])
 
 
@@ -112,9 +114,9 @@ class SurveillanceServerApp:
     def handle(self, payload: bytes, ctx=None) -> Optional[bytes]:
         message = wire_decode(payload)
         t_start = time.time()
-        rgb = message["rgb_frame"]
+        rgb = frames.decode_rgb(message["rgb_jpeg"])
         result = self._predict(np.ascontiguousarray(rgb[:, :, ::-1]))  # the detector takes BGR, as OpenCV frames are
-        depth = decode_depth(message["depth_raw"], rgb.shape[0], rgb.shape[1])
+        depth = frames.decode_depth(message["depth_png"])
         detections = []
         for box in result[0].boxes:
             x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].cpu().numpy()]
@@ -144,7 +146,7 @@ class SurveillanceServerApp:
 
 FRAME_FIELDS = [
     "frame_id", "capture_sim", "gt_distance_m", "gt_speed_mps", "gt_box", "send_s", "reply_s",
-    "server_ms", "n_detections", "matched", "est_speed",
+    "server_ms", "n_detections", "matched", "est_speed", "payload_bytes",
 ]
 
 
@@ -235,10 +237,14 @@ class SurveillanceClientApp:
             "gt_distance_m": distance, "gt_speed_mps": pose[4] if pose else None,
             "gt_box": box, "send_s": time.time() - self._t_run,
         }
-        return wire_encode({
+        height, width = frame.image.shape[:2]
+        payload = wire_encode({
             "frame_id": self._next_id, "capture_sim": frame.meta["capture_sim"],
-            "rgb_frame": frame.image, "depth_raw": frame.meta["depth_raw"],
+            "rgb_jpeg": frames.encode_rgb(frame.image, self.params.jpeg_quality),
+            "depth_png": frames.encode_depth(decode_depth(frame.meta["depth_raw"], height, width)),
         })
+        self._rows[self._next_id]["payload_bytes"] = len(payload)
+        return payload
 
     def on_frame_sent(self, frame, ctx) -> None:
         self._next_id += 1

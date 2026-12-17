@@ -124,13 +124,15 @@ detector_weights = 'yolov8x.pt'
 detector_device = 0
 
 # Constant-time-headway gap law. Off, the controller is the Ch3 one; on, both
-# controllers follow a reference speed v_ref = v_lead + gap_kg * (gap - desired),
+# controllers follow a reference speed v_ref = v_lead + gap_kg * (gap - desired)
+# (v_lead replaced by v_ego when gap_ff is off),
 # with desired = gap_d0 + gap_h * v_ego, and the planner's stop-for-vehicles
 # speed factor still applies.
 gap_law = False
 gap_d0 = 15.0        # m, target gap at standstill
 gap_h = 1.5          # s
 gap_kg = 0.6         # (m/s) per m of gap error
+gap_ff = True        # leader-speed feedforward; off, v_ref = v_ego + gap_kg * error
 gap_vcap = 15.0      # m/s, reference speed cap
 gap_pid_kp = 0.06    # throttle per km/h of speed error
 gap_pid_ki = 0.01

@@ -6,10 +6,11 @@
 # arguments; see examples/braking/flat/README.md):
 #   cadet run examples/surveillance/surveillance.yaml \
 #       --app-module examples.surveillance.app --model-dir <DIR> \
-#       --set links.0.network.distribution.path=<one-way delay trace, ms per line>
+#       (the network follows the placement overlay this config extends; swap
+#       configs/placement/device.yaml for another overlay to move the placement)
 #
 # The world is asynchronous (source.sync_mode false, the only mode there is).
-extends: ../../configs/base.yaml
+extends: [../../configs/base.yaml, ../../configs/placement/device.yaml]
 
 experiment:
   name: surveillance
@@ -65,16 +66,6 @@ nodes:
 
 channels:
   - {name: frames, from: client, to: server, max_queue: 2, send_meta: false}
-
-links:
-  - name: frames_link
-    from: client
-    to: server
-    direction: both
-    network:
-      mode: delay
-      distribution: {kind: constant, value_ms: 0.0}
-      loss: 0.0
 
 app:
   plugin: surveillance

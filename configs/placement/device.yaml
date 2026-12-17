@@ -1,0 +1,9 @@
+# Device placement: no injected delay, only the real link.
+links:
+  - name: frames_link
+    from: client
+    to: server
+    direction: both
+    network:
+      mode: none
+      loss: 0.0

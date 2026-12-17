@@ -4,13 +4,12 @@
 #
 #   cadet run examples/braking/classb/classb_braking.yaml \
 #       --app-module examples.braking.classb.app --model-dir <DIR> \
-#       --set links.0.network.mode=none          # no network; default is a delay trace
+#       --set links.0.network.mode=none          # no network; default is the wifi trace
 #
 # Obstacle: source.scenario.target_object car (40mph) or person (20mph, set
-# ego_speed too). The delay trace is a file of RTT samples in ms, one per line,
-# replayed on each direction at half its value (it is an RTT): point it with
-# --set links.0.network.distribution.path=<FILE>.
-extends: ../../../configs/base.yaml
+# ego_speed too). The network is the placement overlay this config extends
+# (cloud_wifi here); swap it for another file in configs/placement/.
+extends: [../../../configs/base.yaml, ../../../configs/placement/cloud_wifi.yaml]
 
 experiment:
   name: classb_braking
@@ -94,18 +93,6 @@ channels:
     send_meta: false
     stop_on_brake: true
 
-links:
-  - name: frames_link
-    from: client
-    to: server
-    direction: both
-    network:
-      mode: delay
-      distribution:
-        kind: trace
-        path: traces/wifi.txt
-        scale: 0.5          # the trace is RTT: half each way
-      loss: 0.0
 
 app:
   plugin: braking_b

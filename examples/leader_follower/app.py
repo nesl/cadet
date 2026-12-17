@@ -33,6 +33,7 @@ import json
 import math
 import os
 import time
+import types
 from queue import Empty, Queue
 from threading import Thread
 from typing import Any, Dict, List, Optional
@@ -41,6 +42,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from typing_extensions import Literal
 
 from cadet.config.schema import Spawn
+from cadet.core import frames
 from cadet.core.apps import AppPlugin, register_app
 from cadet.core.codec import decode as wire_decode
 from cadet.core.codec import encode as wire_encode
@@ -91,6 +93,7 @@ class FollowParams(_Strict):
     leader_profile: List[Dict[str, Any]] = Field(default_factory=_ch3_leader)
     max_sim_s: float = 34.0  # the run ends this long (simulation time) after the profile starts
     max_wall_s: float = 300.0
+    jpeg_quality: int = 90  # RGB JPEG quality on the wire
     # Overrides of examples.av_pipeline.params (controller_type, gap_law, gap_d0, ...).
     ch3: Dict[str, Any] = Field(default_factory=lambda: {"stop_for_vehicles": True})
     # Per node: its detector and its own overrides (tracker_type, controller_type). A node
@@ -217,6 +220,7 @@ class FollowClientApp:
         self._skipped = 0  # frames the camera offered while one was still in flight
         self._wall0 = None
         self._t_release = None  # simulation time the profile started
+        self._wall_release = None
         self._done = False
         self._driver = None
         self._extents = None
@@ -290,10 +294,20 @@ class FollowClientApp:
         }
         payload = wire_encode({
             "kind": "frame", "frame_id": self._next_id, "sim_time": frame.meta["capture_sim"],
-            "rgb": frame.image, "depth_raw": frame.meta["depth_raw"], "pose": tuple(pose),
+            "rgb_jpeg": frames.encode_rgb(frame.image, self.params.jpeg_quality),
+            "depth_png": frames.encode_depth(self._depth_m(frame)), "pose": tuple(pose),
         })
         self._rows[self._next_id]["payload_bytes"] = len(payload)
         return payload
+
+    @staticmethod
+    def _depth_m(frame):
+        """The frame's CARLA depth image as metres."""
+        from examples.av_pipeline.pipeline.objects.frames import DepthFrame
+
+        height, width = frame.image.shape[:2]
+        simulator_frame = types.SimpleNamespace(raw_data=frame.meta["depth_raw"], height=height, width=width)
+        return DepthFrame.from_simulator_frame(simulator_frame, None).frame * frames.FAR_PLANE_M
 
     def on_frame_sent(self, frame, ctx) -> None:
         self._next_id += 1
@@ -305,6 +319,7 @@ class FollowClientApp:
         if self._t_release is None:
             self._driver.release()
             self._t_release = self._driver.trace[-1][-1] if self._driver.trace else 0.0
+            self._wall_release = time.time()
         self.source.apply_control(reply["throttle"], reply["steer"], reply["brake"])
         row = self._rows[reply["frame_id"]]
         info = reply["info"]
@@ -353,6 +368,22 @@ class FollowClientApp:
             "collision": bool(gaps) and min(gaps) <= 0.0,
             "rtt_mean_ms": sum(r["rtt_ms"] for r in rows) / len(rows) if rows else None,
             "pair_rejects": getattr(self.source, "pair_rejects", None),
+            **self._following(trace, rows),
+        }
+
+    def _following(self, trace, rows):
+        """Sim-time metrics, and whether the simulator kept up with the wall clock."""
+        from examples.av_pipeline import params
+        from examples.leader_follower import metrics
+
+        if self._t_release is None or not trace:
+            return {}
+        gains = self.params.ch3
+        sim_s, wall_s = trace[-1]["sim_time"] - self._t_release, time.time() - self._wall_release
+        return {
+            "sim_s": sim_s, "wall_s": wall_s, "sim_over_wall": sim_s / wall_s, "valid": metrics.valid(sim_s, wall_s),
+            **metrics.score(trace, rows, self._driver.phases, self._t_release,
+                            gains.get("gap_d0", params.gap_d0), gains.get("gap_h", params.gap_h)),
         }
 
     def finish(self, ctx) -> None:

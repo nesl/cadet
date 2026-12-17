@@ -160,6 +160,10 @@ class Camera(_Strict):
     # ``1/source.fps`` of simulated time, which makes the sampled ego positions
     # repeat across runs; left False to reproduce the original exactly.
     fixed_rate: bool = False
+    # How long the client loop waits for a camera frame before it iterates
+    # without one. The default is the original's; a shorter wait makes the
+    # control loop run faster than the camera.
+    poll_s: float = 0.2
     # Set: no ego camera. An unattached RGB and depth pair sits at this world
     # pose instead (a roadside camera), and frames carry the depth as raw bytes.
     static: Optional[Spawn] = None
@@ -798,6 +802,9 @@ class NetworkModel(_Strict):
     distribution: Distribution = Field(default_factory=ConstantDist)
     loss: float = 0.0  # fraction in [0, 1]
     bandwidth_mbps: Optional[float] = None
+    # Payload bytes the delay distribution already accounts for (the size of the
+    # probe behind a measured trace). Only bytes beyond it add serialization delay.
+    reference_bytes: int = 0
     wifi: Optional[WifiConfig] = None
 
     @model_validator(mode="after")

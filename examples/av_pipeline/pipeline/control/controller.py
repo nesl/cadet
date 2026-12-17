@@ -83,7 +83,7 @@ class Controller():
                 self._gap_int = max(-params.gap_int_clamp, min(params.gap_int_clamp, self._gap_int + params.gap_ki * err * dtf))
             else:
                 self._gap_int *= 0.9
-        v = vlead + params.gap_kg * err + (self._gap_int if use_int else 0.0)
+        v = (vlead if params.gap_ff else speed) + params.gap_kg * err + (self._gap_int if use_int else 0.0)
         v = max(0.0, min(v, params.gap_vcap))
         if params.gap_v21:
             if self._v_prev is not None:
@@ -111,7 +111,7 @@ class Controller():
         self._coast_t = ts
         if ts - lg_t <= params.gap_coast_s:
             desired = params.gap_d0 + params.gap_h * speed
-            v = vlead + params.gap_kg * (self._coast_gap - desired) + (self._gap_int if (params.gap_v21 or params.gap_integral) else 0.0)
+            v = (vlead if params.gap_ff else speed) + params.gap_kg * (self._coast_gap - desired) + (self._gap_int if (params.gap_v21 or params.gap_integral) else 0.0)
             v = max(0.0, min(v, params.gap_vcap))
         else:
             v = max(0.0, (self._vref_last if self._vref_last is not None else speed) - params.gap_coast_decel * dtf)

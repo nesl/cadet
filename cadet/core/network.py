@@ -187,7 +187,11 @@ class NullNetworkModel(NetworkModel):
 
 
 class SampledNetworkModel(NetworkModel):
-    """Delay from a distribution, plus optional loss and bandwidth."""
+    """Delay from a distribution, plus optional loss and bandwidth.
+
+    With ``reference_bytes`` the serialization delay is for the bytes beyond it:
+    a trace measured with a probe of that size already holds the probe's own.
+    """
 
     def __init__(
         self,
@@ -197,10 +201,12 @@ class SampledNetworkModel(NetworkModel):
         rng: Optional[random.Random] = None,
         log: Optional[DelayLog] = None,
         direction: str = "",
+        reference_bytes: int = 0,
     ):
         self._dist = distribution
         self._loss = loss
         self._bw = bandwidth_mbps
+        self._ref = reference_bytes
         self._rng = rng if rng is not None else random.Random()
         self._log = log
         self._direction = direction
@@ -217,7 +223,7 @@ class SampledNetworkModel(NetworkModel):
     def serialization_s(self, size_bytes: int) -> float:
         if not self._bw or self._bw <= 0:
             return 0.0
-        return (size_bytes * 8.0) / (self._bw * 1e6)
+        return (max(0, size_bytes - self._ref) * 8.0) / (self._bw * 1e6)
 
 
 class CompositeNetworkModel(NetworkModel):
@@ -285,6 +291,7 @@ def build_network_model(
         rng=rng,
         log=log,
         direction=direction,
+        reference_bytes=getattr(net, "reference_bytes", 0),
     )
 
 

@@ -20,10 +20,10 @@ How it fits into CADET:
 """
 import time
 from collections import deque
-from types import SimpleNamespace
 
 import numpy as np
 
+from cadet.core import frames
 from examples.av_pipeline import params
 from examples.av_pipeline.pipeline.control.controller import Controller
 from examples.av_pipeline.pipeline.detection.object_detection import ObjectDetector
@@ -99,13 +99,11 @@ class Perception:
             Transform(Location(1.3, 0.0, 1.8), Rotation(pitch=-15)), params.camera_fov)
 
     def run(self, msg):
-        """``msg``: ``{frame_id, sim_time, rgb, depth_raw, pose}`` (see the client)."""
+        """``msg``: ``{frame_id, sim_time, rgb_jpeg, depth_png, pose}`` (see the client)."""
         t0 = time.time()
-        height, width = msg["rgb"].shape[:2]
         pose = pose_of(msg["pose"])
-        frame = CameraFrame(np.ascontiguousarray(msg["rgb"][:, :, ::-1]), "BGR")
-        depth = DepthFrame.from_simulator_frame(
-            SimpleNamespace(raw_data=msg["depth_raw"], height=height, width=width), self._depth_setup)
+        frame = CameraFrame(np.ascontiguousarray(frames.decode_rgb(msg["rgb_jpeg"])[:, :, ::-1]), "BGR")
+        depth = DepthFrame(frames.decode_depth(msg["depth_png"]) / frames.FAR_PLANE_M, self._depth_setup)
         timestamp = msg["frame_id"]
         info = {"sim_time": msg["sim_time"]}
         td = time.time()

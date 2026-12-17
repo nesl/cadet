@@ -1,0 +1,17 @@
+# Cloud placement: the wifi RTT trace (20480 B probes), half each way, plus
+# serialization for payload bytes beyond the probe at the bandwidth fitted from
+# the probe log (scripts/fit_probe_bandwidth.py).
+links:
+  - name: frames_link
+    from: client
+    to: server
+    direction: both
+    network:
+      mode: delay
+      distribution:
+        kind: trace
+        path: configs/network/traces/wifi.txt
+        scale: 0.5
+      bandwidth_mbps: 11.478
+      reference_bytes: 20480
+      loss: 0.0

@@ -216,6 +216,7 @@ Ego camera sensor geometry.
 | `mount_pitch` | float | `-10.0` |  |
 | `queue_size` | int | `10` |  |
 | `fixed_rate` | bool | `False` |  |
+| `poll_s` | float | `0.2` |  |
 | `static` | Spawn (optional) | `None` |  |
 
 ### `Spawn`
@@ -456,6 +457,7 @@ Emulated-network behaviour applied to a link's traffic.
 | `distribution` | ConstantDist | NormalDist | LognormalDist | TraceDist | (defaults) |  |
 | `loss` | float | `0.0` |  |
 | `bandwidth_mbps` | float (optional) | `None` |  |
+| `reference_bytes` | int | `0` |  |
 | `wifi` | WifiConfig (optional) | `None` |  |
 
 ### `ConstantDist`

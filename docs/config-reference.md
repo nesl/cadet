@@ -361,7 +361,7 @@ A compute node that hosts a role (client/server/sim).
 | `name` | str | — (required) |  |
 | `host` | str | — (required) |  |
 | `port` | int (optional) | `None` |  |
-| `launcher` | one of {'local', 'docker', 'ssh_docker', 'ssh_venv'} | `local` |  |
+| `launcher` | one of {'local', 'docker', 'ssh_docker', 'ssh_venv', 'external'} | `local` |  |
 | `role` | one of {'client', 'server', 'sim', 'leader', 'load', 'waypoint'} | — (required) |  |
 | `device` | str | `cpu` |  |
 | `gpu_index` | int (optional) | `None` |  |

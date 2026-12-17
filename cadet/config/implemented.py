@@ -131,7 +131,7 @@ IMPLEMENTED = {
     # not a refusal, because running a deliberately older version is
     # legitimate. That warning fired in anger during this verification, with
     # the second machine one commit behind.
-    "nodes.launcher": {"local", "docker", "ssh_docker", "ssh_venv"},
+    "nodes.launcher": {"local", "docker", "ssh_docker", "ssh_venv", "external"},
     # All four link backends are implemented: none, the in-process delay line,
     # tc inside the sending node, and the Mininet-WiFi emulated network.
     "links.network.mode": {"none", "delay", "netem", "netwaggle"},

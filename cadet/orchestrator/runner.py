@@ -528,7 +528,7 @@ class Orchestrator:
 
         allowed = _resolve_allow(config, allow_experimental)
 
-        servers = [n for n in config.nodes if n.role == "server"]
+        servers = [n for n in config.nodes if n.role == "server" and n.launcher != "external"]
         clients = [n for n in config.nodes if n.role == "client"]
         loads = [n for n in config.nodes if n.role == "load"]
 
@@ -575,7 +575,7 @@ class Orchestrator:
             run_id = "{}-r{}".format(base, rep)
             out_dir = output_dir(config, run_id)
             log_dir = os.path.join(out_dir, "logs")
-            servers = [n for n in config.nodes if n.role == "server"]
+            servers = [n for n in config.nodes if n.role == "server" and n.launcher != "external"]
             clients = [n for n in config.nodes if n.role == "client"]
             loads = [n for n in config.nodes if n.role == "load"]
             role_argv_overrides = list(effective)

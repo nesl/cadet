@@ -507,7 +507,9 @@ class Node(_Strict):
     host: str
     # Optional: only roles that listen (server, sim) must declare a port.
     port: Optional[int] = None
-    launcher: Literal["local", "docker", "ssh_docker", "ssh_venv"] = "local"
+    # ``external``: a server already running at ``host:port``, started by the
+    # operator (a device the orchestrator cannot reach); it is never launched.
+    launcher: Literal["local", "docker", "ssh_docker", "ssh_venv", "external"] = "local"
     # "leader" is an in-sim cooperating vehicle (e.g. the V2V leader): it is not a
     # network process, it only serves as an endpoint for an intent link.
     # "waypoint" is an endpoint a route passes through: with
